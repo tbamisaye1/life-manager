@@ -48,7 +48,7 @@ export default function TasksPage() {
     <div>
       <NavPageHeader
         path="/tasks"
-        subtitle="Tonight, this week, or the next N days — all, tasks, or homework."
+        subtitle="Tonight means the next 24 hours. Also this week, or the next N days."
         icon={CheckSquare}
       />
 

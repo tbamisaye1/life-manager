@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { db } from '../db/index.js'
 import { newId, now, localDateStr } from '../lib/helpers.js'
 import { DUE_SORT_KEY_T, normalizeDueDate } from '../lib/dueDate.js'
+import { matchesFilter } from '../lib/taskFilters.js'
 import { advanceDue, encodeRecurrenceFields, isRecurring } from '../lib/taskRecurrence.js'
 import { registerGymTools } from './gymTools.js'
 
@@ -145,52 +146,9 @@ async function insertTaskRow({
   }
 }
 
-function daysUntil(due) {
-  if (!due) return null
-  const a = new Date(due.slice(0, 10) + 'T12:00:00')
-  const b = new Date()
-  b.setHours(12, 0, 0, 0)
-  return Math.round((a - b) / 86400000)
-}
-
 function matchesBucket(task, filter) {
-  const d = daysUntil(task.due_date)
-  const hw = Number(task.is_homework) === 1
-  const exam = Number(task.is_exam) === 1
-  switch (filter) {
-    case 'open':
-      return task.status !== 'done'
-    case 'done':
-      return task.status === 'done'
-    case 'all':
-      return true
-    case 'overdue':
-      return task.status !== 'done' && d != null && d < 0
-    case 'tonight':
-    case 'today':
-      return task.status !== 'done' && d === 0
-    case 'week':
-      return task.status !== 'done' && d != null && d >= 0 && d <= 7
-    case 'homework':
-      return task.status !== 'done' && hw
-    case 'homework_tonight':
-      return task.status !== 'done' && hw && d === 0
-    case 'homework_week':
-      return task.status !== 'done' && hw && d != null && d >= 0 && d <= 7
-    case 'exam':
-    case 'exams':
-      return task.status !== 'done' && exam
-    case 'exam_tonight':
-      return task.status !== 'done' && exam && d === 0
-    case 'exam_week':
-      return task.status !== 'done' && exam && d != null && d >= 0 && d <= 7
-    case 'exam_upcoming':
-      return task.status !== 'done' && exam && d != null && d >= 0
-    case 'exam_overdue':
-      return task.status !== 'done' && exam && d != null && d < 0
-    default:
-      return task.status !== 'done'
-  }
+  if (filter === 'open') return task.status !== 'done'
+  return matchesFilter(task, filter)
 }
 
 /** Build a fresh McpServer with Life Manager tools registered. */

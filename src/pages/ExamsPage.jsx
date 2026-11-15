@@ -38,7 +38,7 @@ function filterLabel(filter) {
   }
   if (filter === 'done') return 'No completed exams yet.'
   if (filter === 'exam_overdue') return 'No overdue exams.'
-  if (filter === 'exam_tonight') return 'No exams today.'
+  if (filter === 'exam_tonight') return 'No exams in the next 24 hours.'
   if (filter === 'exam_week') return 'No exams in the next 7 days.'
   return 'Mark a task as Exam to see it here.'
 }

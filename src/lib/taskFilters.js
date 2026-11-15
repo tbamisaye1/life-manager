@@ -5,6 +5,15 @@ import { dueSortKey } from './format'
 // UI so Today, Tasks, Exams, Projects, and mobile can share the same rules.
 const daysUntil = (due) => differenceInCalendarDays(parseISO(due), new Date())
 
+/** Rolling window: due at/after now and within the next N hours (date-only → end of day). */
+export function isDueWithinNextHours(due, hours = 24) {
+  if (!due) return false
+  const dueAt = parseISO(dueSortKey(due)).getTime()
+  if (!Number.isFinite(dueAt)) return false
+  const now = Date.now()
+  return dueAt >= now && dueAt <= now + hours * 60 * 60 * 1000
+}
+
 export const CUSTOM_DAYS_MIN = 1
 export const CUSTOM_DAYS_MAX = 30
 export const NEXT_SCOPES = ['all', 'tasks', 'homework', 'exam']
@@ -118,16 +127,15 @@ export function matchesFilter(task, filter) {
     case 'today':
     case 'tonight':
     case 'exam_tonight':
-      return d === 0
+    case 'homework_tonight':
+    case 'hw_tonight':
+      return isDueWithinNextHours(task.due_date, 24)
     case 'week':
     case 'exam_week':
       return d >= 0 && d <= 7
     case 'upcoming':
     case 'exam_upcoming':
       return d >= 0
-    case 'homework_tonight':
-    case 'hw_tonight':
-      return d === 0
     case 'homework_week':
     case 'hw_week':
       return d >= 0 && d <= 7

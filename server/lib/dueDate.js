@@ -29,6 +29,15 @@ export function dueSortKey(due) {
   return String(due)
 }
 
+/** Rolling window: due at/after now and within the next N hours (date-only → end of day). */
+export function isDueWithinNextHours(due, hours = 24, now = new Date()) {
+  if (!due) return false
+  const dueAt = new Date(dueSortKey(due)).getTime()
+  if (!Number.isFinite(dueAt)) return false
+  const start = now instanceof Date ? now.getTime() : Date.now()
+  return dueAt >= start && dueAt <= start + hours * 60 * 60 * 1000
+}
+
 /**
  * Persist due dates with an explicit time. Bare YYYY-MM-DD → that day at 11:00 PM.
  */

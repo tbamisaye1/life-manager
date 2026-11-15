@@ -43,7 +43,7 @@ export const EXAM_FILTER_GROUPS = [
     filters: [
       { key: 'exam_upcoming', label: 'Upcoming', icon: GraduationCap },
       { key: 'exam_week', label: 'This Week', icon: CalendarRange },
-      { key: 'exam_tonight', label: 'Today', icon: Moon },
+      { key: 'exam_tonight', label: 'Tonight', icon: Moon },
       { key: 'exam_overdue', label: 'Past Due', icon: AlertCircle },
       { key: 'exam', label: 'All Exams', icon: GraduationCap },
     ],

@@ -4,6 +4,7 @@ import { newId, now, buildUpdate } from '../lib/helpers.js'
 import { httpError } from '../lib/http.js'
 import { touchProject } from '../lib/projects.js'
 import { DUE_SORT_KEY_T, normalizeDueDate } from '../lib/dueDate.js'
+import { filterTasks } from '../lib/taskFilters.js'
 import { advanceDue, encodeRecurrenceFields, isRecurring, serializeRecurrence } from '../lib/taskRecurrence.js'
 
 const router = Router()
@@ -65,11 +66,14 @@ async function assertValidParent(parentId, selfId = null) {
   return parent
 }
 
-// GET /api/tasks — all rows (parents + children). Clients filter top-level for lists.
+// GET /api/tasks — all rows by default. Optional ?filter=tonight|week|homework_tonight|…
+// uses the same buckets as the UI (Tonight = rolling next 24 hours).
 router.get('/', async (req, res) => {
   const rows = await db
     .prepare(`${withProject} ORDER BY (t.parent_id IS NOT NULL), (t.due_date IS NULL), ${DUE_SORT_KEY_T} ASC, t.sort_order ASC`)
     .all()
+  const filter = typeof req.query.filter === 'string' ? req.query.filter.trim() : ''
+  if (filter) return res.json(filterTasks(rows, filter))
   res.json(rows)
 })
 
