@@ -12,6 +12,8 @@ Local:
 http://localhost:4000/api/mcp
 ```
 
+### Claude (Bearer / PIN — unchanged)
+
 Claude web → Settings → Connectors → **Add custom connector** → Name `Life Manager` → paste that HTTPS URL.
 
 Auth (when `APP_PIN` is set on Vercel): send either
@@ -20,6 +22,25 @@ Auth (when `APP_PIN` is set on Vercel): send either
 - or `X-Life-Manager-Pin: <APP_PIN>`
 
 In Claude Advanced settings, add the Authorization header if the UI offers custom headers. Optionally set a dedicated `MCP_TOKEN` in Vercel env so you do not reuse the PIN as a bearer.
+
+### ChatGPT (OAuth — additive)
+
+ChatGPT web Plugins cannot send a static Bearer header. Use OAuth instead (same `/api/mcp` URL; Claude keeps working):
+
+1. ChatGPT web → **Plugins** → **+** → **Add custom MCP server**
+2. Name: `Life Manager`
+3. Server URL: `https://life-manager-eight-zeta.vercel.app/api/mcp`
+4. Authentication: **OAuth**
+5. Accept the risk warning → **Create as a plugin** → Install
+6. When ChatGPT opens the Life Manager passcode page, enter your `APP_PIN` (or `MCP_TOKEN`) → Allow access
+7. New chat → type `@` → pick Life Manager
+
+Discovery endpoints (public, no PIN):
+
+- `/.well-known/oauth-protected-resource/api/mcp`
+- `/.well-known/oauth-authorization-server`
+
+Codex / ChatGPT desktop can keep using Bearer or `X-Life-Manager-Pin` via `~/.codex/config.toml` (no OAuth required).
 
 ---
 
@@ -182,3 +203,5 @@ curl -sS -X POST "https://life-manager-eight-zeta.vercel.app/api/mcp" \
 ```
 
 4. In Claude: add custom connector → URL above → enable tools when prompted.
+5. In ChatGPT: Plugins → Add custom MCP server → same URL → Authentication **OAuth** → enter APP_PIN on the Life Manager allow page.
+6. OAuth smoke: `npm run smoke:mcp-oauth`

@@ -15,7 +15,8 @@
     "preview": "vite preview",
     "smoke:gym": "node scripts/smoke-gym-mcp.mjs",
     "smoke:homework": "node scripts/smoke-homework-mcp.mjs",
-    "smoke:subtasks": "node scripts/smoke-subtasks.mjs"
+    "smoke:subtasks": "node scripts/smoke-subtasks.mjs",
+    "smoke:mcp-oauth": "node scripts/smoke-mcp-oauth.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.1",

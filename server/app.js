@@ -29,6 +29,7 @@ import assistant from './routes/assistant.js'
 import dashboard from './routes/dashboard.js'
 import settings from './routes/settings.js'
 import mcp from './routes/mcp.js'
+import mcpOauth from './routes/mcpOauth.js'
 
 // One-time DB init per process (works for both `node` and serverless cold starts).
 let initPromise = null
@@ -46,6 +47,7 @@ export function ensureInit() {
 export const app = express()
 app.use(cors({ origin: true, credentials: true }))
 app.use(express.json({ limit: '1mb' }))
+app.use(express.urlencoded({ extended: false }))
 
 // Ensure the schema + seed exist before handling any API request.
 app.use(async (req, res, next) => {
@@ -53,6 +55,9 @@ app.use(async (req, res, next) => {
 })
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }))
+
+// MCP OAuth discovery + login (public). Claude still uses Bearer PIN on /api/mcp.
+app.use(mcpOauth)
 
 // Passcode gate — only when APP_PIN is set (production). Unset = open demo.
 app.use(requirePin)

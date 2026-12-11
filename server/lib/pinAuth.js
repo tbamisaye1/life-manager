@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { httpError } from './http.js'
+import { verifyAccessToken, wwwAuthenticateChallenge } from './mcpOauth.js'
 
 /**
  * Passcode gate is opt-in via APP_PIN.
@@ -47,13 +48,15 @@ export function isUnlocked(req) {
   const pin = expectedPin()
   const headerPin = req.get('x-life-manager-pin')
   if (headerPin && safeEqual(headerPin, pin)) return true
-  // MCP / API clients: Authorization: Bearer <APP_PIN or MCP_TOKEN>
+  // MCP / API clients: Authorization: Bearer <APP_PIN or MCP_TOKEN or OAuth access JWT>
   const auth = req.get('authorization') || ''
   const bearer = auth.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
   if (bearer) {
     if (safeEqual(bearer, pin)) return true
     const mcpToken = process.env.MCP_TOKEN
     if (typeof mcpToken === 'string' && mcpToken.length > 0 && safeEqual(bearer, mcpToken)) return true
+    // ChatGPT OAuth access token (does not replace Claude PIN Bearer).
+    if (verifyAccessToken(bearer, req)) return true
   }
   const cookies = parseCookies(req.get('cookie') || '')
   return safeEqual(cookies[COOKIE], unlockToken())
@@ -77,12 +80,15 @@ export function clearUnlockCookie(res) {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`)
 }
 
-/** Paths that must work without a PIN (health, unlock, OAuth redirects). */
+/** Paths that must work without a PIN (health, unlock, OAuth discovery/login). */
 export function pinAuthExempt(req) {
   const path = req.path || ''
   if (path === '/api/health') return true
   if (path === '/api/auth/unlock' || path === '/api/auth/status') return true
   if (path.startsWith('/api/integrations/') && path.endsWith('/callback')) return true
+  // Public URL is /.well-known/...; Vercel rewrites to /api/.well-known/...
+  if (path.startsWith('/.well-known/') || path.startsWith('/api/.well-known/')) return true
+  if (path.startsWith('/api/oauth/')) return true
   return false
 }
 
@@ -90,5 +96,9 @@ export function requirePin(req, res, next) {
   if (!pinRequired()) return next()
   if (pinAuthExempt(req)) return next()
   if (isUnlocked(req)) return next()
+  // Help ChatGPT discover MCP OAuth without breaking Claude's Bearer PIN flow.
+  if ((req.path || '') === '/api/mcp' || (req.path || '').startsWith('/api/mcp/')) {
+    res.setHeader('WWW-Authenticate', wwwAuthenticateChallenge(req))
+  }
   return res.status(401).json(httpError('Passcode required', 'LOCKED'))
 }
