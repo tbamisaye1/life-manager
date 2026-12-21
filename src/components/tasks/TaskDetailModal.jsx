@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Modal, Button, Input, Select, Label } from '../ui'
 import { NestedPagesPanel } from '../pages/NestedPagesPanel'
 import { DueField } from './DueField'
+import { RepeatLimits } from './RepeatLimits'
 import { SubtasksEditor } from './SubtasksEditor'
 import { tasks, projects as projectsResource } from '../../hooks/resources'
 import { cn } from '../../lib/cn'
@@ -17,11 +18,13 @@ const PRIORITIES = ['low', 'normal', 'high', 'urgent']
 const WD = DOW_LABEL.map((l, v) => ({ v, l: l[0] }))
 
 function initDraft(task) {
-  const { frequency, weekdays } = parseRecurrence(task?.recurrence)
+  const { frequency, weekdays, until, exclude } = parseRecurrence(task?.recurrence)
   return {
     ...task,
     recurrenceFreq: frequency || 'single',
     weekdays: weekdays || [],
+    until: until || '',
+    exclude: exclude || [],
   }
 }
 
@@ -81,6 +84,8 @@ export function TaskDetailModal({ task, open, onClose }) {
         : serializeRecurrence({
             frequency: draft.recurrenceFreq,
             weekdays: showDays ? draft.weekdays : null,
+            until: draft.until,
+            exclude: draft.exclude,
           }),
       project_id: draft.project_id || null,
       notes: draft.notes || '',
@@ -254,6 +259,10 @@ export function TaskDetailModal({ task, open, onClose }) {
               })}
             </div>
           </div>
+        )}
+
+        {showDays && !isSubtask && (
+          <RepeatLimits until={draft.until} exclude={draft.exclude} onChange={set} />
         )}
 
         {!isSubtask && task.id && <SubtasksEditor parentId={task.id} allTasks={allTasks} />}

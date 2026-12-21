@@ -5,7 +5,8 @@ import { httpError } from '../lib/http.js'
 import { touchProject } from '../lib/projects.js'
 import { DUE_SORT_KEY_T, normalizeDueDate } from '../lib/dueDate.js'
 import { filterTasks } from '../lib/taskFilters.js'
-import { advanceDue, encodeRecurrenceFields, isRecurring, serializeRecurrence } from '../lib/taskRecurrence.js'
+import { encodeRecurrenceFields, serializeRecurrence } from '../lib/taskRecurrence.js'
+import { rollRecurringTask } from '../lib/taskRoll.js'
 
 const router = Router()
 const ALLOWED = [
@@ -96,7 +97,10 @@ router.post('/', async (req, res) => {
 
   const ts = now()
   const id = newId()
-  const recurrence = encodeRecurrenceFields(req.body.recurrence, req.body.days_of_week ?? req.body.weekdays)
+  const recurrence = encodeRecurrenceFields(req.body.recurrence, req.body.days_of_week ?? req.body.weekdays, {
+    until: req.body.repeat_until,
+    exclude: req.body.skip_dates,
+  })
   // Subtasks stay out of homework/exam buckets so Tonight / HW views stay clean.
   const isExam = parent ? 0 : asFlag(req.body.is_exam)
   const isHomework = parent ? 0 : asFlag(req.body.is_homework)
@@ -164,13 +168,17 @@ router.patch('/:id', async (req, res) => {
     patch.is_exam = 0
   }
   if ('due_date' in patch) patch.due_date = normalizeDueDate(patch.due_date)
-  if ('days_of_week' in patch || 'weekdays' in patch || (patch.recurrence && typeof patch.recurrence === 'object')) {
+  const hasRuleFields = ['days_of_week', 'weekdays', 'repeat_until', 'skip_dates'].some((k) => k in patch)
+  if (hasRuleFields || (patch.recurrence && typeof patch.recurrence === 'object')) {
     patch.recurrence = encodeRecurrenceFields(
       patch.recurrence ?? existing.recurrence,
       patch.days_of_week ?? patch.weekdays,
+      { until: patch.repeat_until, exclude: patch.skip_dates },
     )
     delete patch.days_of_week
     delete patch.weekdays
+    delete patch.repeat_until
+    delete patch.skip_dates
   } else if (typeof patch.recurrence === 'string') {
     patch.recurrence = serializeRecurrence(patch.recurrence)
   }
@@ -180,9 +188,10 @@ router.patch('/:id', async (req, res) => {
   if (isCompleting && existing.project_id) await touchProject(existing.project_id)
 
   // Recurring roll-forward only applies to top-level tasks.
-  if (isCompleting && !existing.parent_id && isRecurring(existing.recurrence)) {
+  const nextDue = isCompleting && !existing.parent_id ? await rollRecurringTask(existing) : null
+  if (nextDue) {
     patch.status = 'todo'
-    patch.due_date = advanceDue(existing.due_date, existing.recurrence)
+    patch.due_date = nextDue
     await db.prepare('UPDATE tasks SET completed_at = NULL WHERE id = ?').run(req.params.id)
   } else if (isCompleting) {
     await db.prepare('UPDATE tasks SET completed_at = ? WHERE id = ?').run(now(), req.params.id)

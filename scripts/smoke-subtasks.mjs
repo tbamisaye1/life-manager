@@ -222,6 +222,46 @@ async function runTests() {
     ok('mcp create under parent_title', data?.ok && data?.parent_id === parent.id, JSON.stringify(data))
   }
 
+  // Repeating checklist with an end date + skipped dates, completed right through.
+  {
+    const skip = ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01', '2027-01-07']
+    const call = async (name, args) => parseMcpToolResult(await mcp('tools/call', { name, arguments: args }))
+    const made = await call('create_task', {
+      title: 'TEST daily practice',
+      due_date: '2026-12-21',
+      recurrence: 'daily',
+      repeat_until: '2027-01-15',
+      skip_dates: skip,
+      subtasks: ['TEST a', 'TEST b'],
+    })
+    ok('create with repeat_until + skip_dates', made?.ok && made.recurrence.includes('until'), JSON.stringify(made))
+
+    await req('PATCH', `/api/tasks/${made.subtasks[0].id}`, { status: 'done' })
+    const seen = ['2026-12-21']
+    let last = null
+    for (let i = 0; i < 40; i++) {
+      // Alternate MCP and REST so both completion paths are covered.
+      if (i % 2) await call('complete_task', { id: made.id })
+      else await req('PATCH', `/api/tasks/${made.id}`, { status: 'done' })
+      last = (await req('GET', `/api/tasks/${made.id}`)).json
+      if (i === 0) ok('rolling unticks subtasks', Number(last.subtask_done) === 0, JSON.stringify(last))
+      if (last.status === 'done') break
+      seen.push(last.due_date.slice(0, 10))
+    }
+    ok('20 occurrences, none on skipped dates', seen.length === 20 && !seen.some((d) => skip.includes(d)), seen.join(','))
+    ok('ends on repeat_until and is done for good', seen.at(-1) === '2027-01-15' && last.status === 'done', JSON.stringify(last))
+
+    const plain = await call('create_task', { title: 'TEST plain daily', due_date: '2026-12-21', recurrence: 'daily' })
+    const upd = await call('update_task', { id: plain.id, skip_dates: ['2026-12-21'] })
+    const moved = (await req('GET', `/api/tasks/${plain.id}`)).json
+    ok('skipping the current date moves it on', upd?.ok && moved.due_date.startsWith('2026-12-22'), JSON.stringify(moved))
+    await call('update_task', { id: plain.id, repeat_until: '2026-12-30' })
+    const cleared = await call('update_task', { id: plain.id, repeat_until: '', skip_dates: [] })
+    ok('limits can be cleared', cleared?.recurrence === 'daily', JSON.stringify(cleared))
+    const bad = await call('create_task', { title: 'TEST bad', repeat_until: '2026-12-30' })
+    ok('limits need a repeating task', bad?.ok === false, JSON.stringify(bad))
+  }
+
   // Cleanup
   const all = await req('GET', '/api/tasks')
   for (const t of all.json || []) {

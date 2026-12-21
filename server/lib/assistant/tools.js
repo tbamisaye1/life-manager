@@ -4,7 +4,8 @@ import { db } from '../../db/index.js'
 import { newId, now, localDateStr } from '../helpers.js'
 import { firstFreeSlot, addMinutes, resolveProjectId, findEvents, removeEventById } from './tools-shared.js'
 import { expandRecurrence } from '../recurrence.js'
-import { advanceDue, encodeRecurrenceFields, isRecurring } from '../taskRecurrence.js'
+import { encodeRecurrenceFields } from '../taskRecurrence.js'
+import { rollRecurringTask } from '../taskRoll.js'
 import { DUE_SORT_KEY, normalizeDueDate } from '../dueDate.js'
 import * as googleI from '../../integrations/google.js'
 import { buildGymTools } from './tools-gym.js'
@@ -20,6 +21,10 @@ const daysOfWeekSchema = z
   .array(z.union([z.number().int().min(0).max(6), z.enum(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'])]))
   .optional()
   .describe('0=Sun..6=Sat; e.g. Mon/Fri/Sat/Sun = [1,5,6,0]')
+const repeatLimitFields = {
+  repeat_until: z.string().optional().describe('YYYY-MM-DD last day a repeating task can fall on; empty string removes it'),
+  skip_dates: z.array(z.string()).optional().describe('YYYY-MM-DD dates a repeating task skips; replaces the list'),
+}
 
 /**
  * Build the agent's full toolset. Each tool that changes something calls
@@ -172,7 +177,7 @@ export function buildTools(record) {
   )
 
   const createTask = tool(
-    async ({ title, due_date, priority, project, notes, recurrence, days_of_week, emoji, is_homework, is_exam, parent_title, subtasks }) => {
+    async ({ title, due_date, priority, project, notes, recurrence, days_of_week, repeat_until, skip_dates, emoji, is_homework, is_exam, parent_title, subtasks }) => {
       const ts = now()
       let parentId = null
       if (parent_title) {
@@ -189,7 +194,7 @@ export function buildTools(record) {
       const projectId = await resolveProjectId(project)
       const hw = parentId ? 0 : is_homework ? 1 : 0
       const exam = parentId ? 0 : is_exam ? 1 : 0
-      const recurrenceValue = parentId ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week)
+      const recurrenceValue = parentId ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week, { until: repeat_until, exclude: skip_dates })
       const sortMax = parentId
         ? (await db.prepare('SELECT COALESCE(MAX(sort_order), -1) m FROM tasks WHERE parent_id = ?').get(parentId)).m
         : -1
@@ -232,6 +237,7 @@ export function buildTools(record) {
         notes: z.string().optional().describe('description / extra detail'),
         recurrence: recurrenceEnum.optional(),
         days_of_week: daysOfWeekSchema,
+        ...repeatLimitFields,
         emoji: z.string().optional(),
         is_homework: z.boolean().optional().describe('true for school homework'),
         is_exam: z.boolean().optional().describe('true for exams / midterms / finals'),
@@ -275,7 +281,7 @@ export function buildTools(record) {
   }
 
   const updateTask = tool(
-    async ({ title, new_title, due_date, priority, status, notes, recurrence, days_of_week, project, is_homework, is_exam }) => {
+    async ({ title, new_title, due_date, priority, status, notes, recurrence, days_of_week, repeat_until, skip_dates, project, is_homework, is_exam }) => {
       const task = await findTask(title, false)
       if (!task) return JSON.stringify({ ok: false, message: `No task matching "${title}".` })
       const sets = []
@@ -285,9 +291,9 @@ export function buildTools(record) {
       if (priority) { sets.push('priority = @priority'); p.priority = priority }
       if (status) { sets.push('status = @status'); p.status = status; if (status === 'done') sets.push('completed_at = @ts') }
       if (notes !== undefined) { sets.push('notes = @notes'); p.notes = notes }
-      if (recurrence !== undefined || days_of_week !== undefined) {
+      if ([recurrence, days_of_week, repeat_until, skip_dates].some((v) => v !== undefined)) {
         sets.push('recurrence = @recurrence')
-        p.recurrence = encodeRecurrenceFields(recurrence ?? task.recurrence, days_of_week)
+        p.recurrence = encodeRecurrenceFields(recurrence ?? task.recurrence, days_of_week, { until: repeat_until, exclude: skip_dates })
       }
       if (project !== undefined) { sets.push('project_id = @pid'); p.pid = await resolveProjectId(project) }
       if (is_homework !== undefined) { sets.push('is_homework = @hw'); p.hw = is_homework ? 1 : 0 }
@@ -309,6 +315,7 @@ export function buildTools(record) {
         notes: z.string().optional().describe('description / extra detail'),
         recurrence: recurrenceEnum.optional(),
         days_of_week: daysOfWeekSchema,
+        ...repeatLimitFields,
         project: z.string().optional().describe('project name/short_code to attach (empty string to clear)'),
         is_homework: z.boolean().optional(),
         is_exam: z.boolean().optional(),
@@ -321,8 +328,8 @@ export function buildTools(record) {
       const task = await findTask(title, true)
       if (!task) return JSON.stringify({ ok: false, message: `No open task matching "${title}".` })
       const ts = now()
-      if (isRecurring(task.recurrence)) {
-        const nextDue = advanceDue(task.due_date, task.recurrence)
+      const nextDue = await rollRecurringTask(task)
+      if (nextDue) {
         await db.prepare(`UPDATE tasks SET status = 'todo', due_date = @due, completed_at = NULL, updated_at = @ts WHERE id = @id`)
           .run({ id: task.id, due: nextDue, ts })
         record(`✅ Completed “${task.title}” → next ${nextDue}`)

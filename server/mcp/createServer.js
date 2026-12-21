@@ -16,7 +16,8 @@ import { db } from '../db/index.js'
 import { newId, now, localDateStr } from '../lib/helpers.js'
 import { DUE_SORT_KEY_T, normalizeDueDate } from '../lib/dueDate.js'
 import { matchesFilter } from '../lib/taskFilters.js'
-import { advanceDue, encodeRecurrenceFields, isRecurring } from '../lib/taskRecurrence.js'
+import { alignDue, encodeRecurrenceFields, isRecurring } from '../lib/taskRecurrence.js'
+import { rollRecurringTask } from '../lib/taskRoll.js'
 import { registerGymTools } from './gymTools.js'
 
 const recurrenceEnum = z.enum(['single', 'daily', 'weekly', 'monthly', 'yearly'])
@@ -25,6 +26,18 @@ const daysOfWeekSchema = z
   .array(z.union([z.number().int().min(0).max(6), z.enum(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'])]))
   .optional()
   .describe('0=Sun..6=Sat (or sun/mon/…). Use with weekly/daily for e.g. Mon/Fri/Sat/Sun = [1,5,6,0]')
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** End date + skipped dates for repeating tasks. */
+const repeatLimitFields = {
+  repeat_until: z
+    .union([daySchema, z.literal('')])
+    .optional()
+    .describe('YYYY-MM-DD, last day a repeating task can fall on (inclusive); empty string removes the end date'),
+  skip_dates: z
+    .array(daySchema)
+    .optional()
+    .describe('YYYY-MM-DD dates a repeating task skips, e.g. holidays. Replaces the whole list; [] clears it'),
+}
 
 // Qualify with t. — JOINs make bare `id` ambiguous.
 const TASK_COLS = `t.id, t.title, t.status, t.emoji, t.due_date, t.priority, t.recurrence, t.project_id, t.notes, t.is_homework, t.is_exam, t.parent_id, t.sort_order, t.completed_at,
@@ -95,6 +108,8 @@ async function insertTaskRow({
   is_exam,
   recurrence,
   days_of_week,
+  repeat_until,
+  skip_dates,
   emoji,
   parentId,
   source = 'mcp',
@@ -109,7 +124,11 @@ async function insertTaskRow({
 
   const exam = parent ? 0 : examFlag(is_exam)
   const hw = parent ? 0 : homeworkFlag(is_homework)
-  const recurrenceValue = parent ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week)
+  const recurrenceValue = parent ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week, { until: repeat_until, exclude: skip_dates })
+  if ((repeat_until || skip_dates?.length) && !isRecurring(recurrenceValue)) {
+    return { ok: false, message: 'repeat_until and skip_dates need a repeating top-level task. Set recurrence (e.g. daily).' }
+  }
+  const due = alignDue(normalizeDueDate(due_date), recurrenceValue)
   const sortOrder = parent ? await nextSubtaskSort(parent.id) : 0
   const pid = projectId || parent?.project_id || null
 
@@ -122,7 +141,7 @@ async function insertTaskRow({
       id,
       title: title.trim(),
       emoji: emoji || (parent ? null : exam ? '📝' : hw ? '📚' : '📌'),
-      due: normalizeDueDate(due_date),
+      due,
       priority: priority || 'normal',
       recurrence: recurrenceValue,
       pid,
@@ -138,7 +157,7 @@ async function insertTaskRow({
     ok: true,
     id,
     title: title.trim(),
-    due_date: normalizeDueDate(due_date),
+    due_date: due,
     recurrence: recurrenceValue,
     is_homework: !!hw,
     is_exam: !!exam,
@@ -264,7 +283,7 @@ export function createLifeManagerMcpServer() {
     'create_task',
     {
       description:
-        'Create a task. Optional subtasks[] creates checklist children in one call (e.g. parent "CS PSET 3" + subtasks ["email teacher", "office hours", "hand in"]). Or pass parent_id / parent_title to add a single child under an existing task. Set is_homework=true for school assignments. Set is_exam=true for midterms/finals. For repeating tasks use recurrence plus optional days_of_week.',
+        'Create a task. Optional subtasks[] creates checklist children in one call (e.g. parent "CS PSET 3" + subtasks ["email teacher", "office hours", "hand in"]). Or pass parent_id / parent_title to add a single child under an existing task. Set is_homework=true for school assignments. Set is_exam=true for midterms/finals. For repeating tasks use recurrence plus optional days_of_week, repeat_until (end date) and skip_dates (dates to miss): make ONE repeating task, not one per day.',
       inputSchema: {
         title: z.string(),
         due_date: z.string().optional().describe('YYYY-MM-DD or local datetime YYYY-MM-DDTHH:mm (date-only defaults to 11:00 PM)'),
@@ -275,6 +294,7 @@ export function createLifeManagerMcpServer() {
         is_exam: z.boolean().optional(),
         recurrence: recurrenceEnum.optional(),
         days_of_week: daysOfWeekSchema,
+        ...repeatLimitFields,
         emoji: z.string().optional(),
         parent_id: z.string().optional().describe('create as a subtask of this task id'),
         parent_title: z.string().optional().describe('create as a subtask under a parent found by title fragment'),
@@ -294,6 +314,8 @@ export function createLifeManagerMcpServer() {
       is_exam,
       recurrence,
       days_of_week,
+      repeat_until,
+      skip_dates,
       emoji,
       parent_id,
       parent_title,
@@ -317,6 +339,8 @@ export function createLifeManagerMcpServer() {
         is_exam,
         recurrence,
         days_of_week,
+        repeat_until,
+        skip_dates,
         emoji,
         parentId,
       })
@@ -375,7 +399,7 @@ export function createLifeManagerMcpServer() {
     'update_task',
     {
       description:
-        'Update a task found by title fragment (or by id). Can rename, change due date, priority, notes, homework/exam flags, status, project, recurrence, or days_of_week.',
+        'Update a task found by title fragment (or by id). Can rename, change due date, priority, notes, homework/exam flags, status, project, recurrence, days_of_week, repeat_until (end date) or skip_dates. Setting recurrence replaces the whole repeat rule; the others change only that part.',
       inputSchema: {
         title: z.string().optional().describe('title fragment to find the task'),
         id: z.string().optional().describe('task id if known'),
@@ -389,6 +413,7 @@ export function createLifeManagerMcpServer() {
         project: z.string().optional().describe('project name/short_code; empty string clears'),
         recurrence: recurrenceEnum.optional(),
         days_of_week: daysOfWeekSchema,
+        ...repeatLimitFields,
       },
     },
     async (args) => {
@@ -433,12 +458,22 @@ export function createLifeManagerMcpServer() {
         sets.push('project_id = @pid')
         p.pid = args.project === '' ? null : await resolveProjectId(args.project)
       }
-      if (args.recurrence !== undefined || args.days_of_week !== undefined) {
+      if ([args.recurrence, args.days_of_week, args.repeat_until, args.skip_dates].some((v) => v !== undefined)) {
         sets.push('recurrence = @recurrence')
         p.recurrence = encodeRecurrenceFields(
           args.recurrence ?? task.recurrence,
           args.days_of_week,
+          { until: args.repeat_until, exclude: args.skip_dates },
         )
+        if ((args.repeat_until || args.skip_dates?.length) && !isRecurring(p.recurrence)) {
+          return jsonResult({ ok: false, message: 'That task does not repeat. Set recurrence (e.g. daily) as well.' })
+        }
+        const due = p.due === undefined ? task.due_date : p.due
+        const aligned = alignDue(due, p.recurrence)
+        if (aligned !== due) {
+          if (p.due === undefined) sets.push('due_date = @due')
+          p.due = aligned
+        }
       }
       if (!sets.length) return jsonResult({ ok: false, message: 'Nothing to update.' })
       await db.prepare(`UPDATE tasks SET ${sets.join(', ')}, updated_at = @ts WHERE id = @id`).run(p)
@@ -455,7 +490,7 @@ export function createLifeManagerMcpServer() {
     'complete_task',
     {
       description:
-        'Mark an open task done (by title fragment or id). Recurring tasks roll due_date to the next occurrence and stay open.',
+        'Mark an open task done (by title fragment or id). Recurring tasks roll due_date to the next occurrence, untick their subtasks and stay open, until their end date passes.',
       inputSchema: {
         title: z.string().optional(),
         id: z.string().optional(),
@@ -467,8 +502,8 @@ export function createLifeManagerMcpServer() {
       else if (title) task = await findTaskByTitle(title, true)
       if (!task) return jsonResult({ ok: false, message: 'Open task not found.' })
       const ts = now()
-      if (isRecurring(task.recurrence)) {
-        const nextDue = advanceDue(task.due_date, task.recurrence)
+      const nextDue = task.parent_id ? null : await rollRecurringTask(task)
+      if (nextDue) {
         await db
           .prepare(
             `UPDATE tasks SET status = 'todo', due_date = @due, completed_at = NULL, updated_at = @ts WHERE id = @id`,
