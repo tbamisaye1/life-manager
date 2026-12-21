@@ -33,8 +33,9 @@ const repeatLimitFields = {
     .union([daySchema, z.literal('')])
     .optional()
     .describe('YYYY-MM-DD, last day a repeating task can fall on (inclusive); empty string removes the end date'),
+  // Clients holding an older tool schema send arrays as text, so accept that too.
   skip_dates: z
-    .array(daySchema)
+    .preprocess((v) => (typeof v === 'string' ? v.split(/[\s,"[\]]+/).filter(Boolean) : v), z.array(daySchema).optional())
     .optional()
     .describe('YYYY-MM-DD dates a repeating task skips, e.g. holidays. Replaces the whole list; [] clears it'),
 }

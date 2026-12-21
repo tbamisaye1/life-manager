@@ -256,6 +256,8 @@ async function runTests() {
     const moved = (await req('GET', `/api/tasks/${plain.id}`)).json
     ok('skipping the current date moves it on', upd?.ok && moved.due_date.startsWith('2026-12-22'), JSON.stringify(moved))
     await call('update_task', { id: plain.id, repeat_until: '2026-12-30' })
+    const text = await call('update_task', { id: plain.id, skip_dates: '["2026-12-24", "2026-12-25"]' })
+    ok('skip_dates accepts a list sent as text', text?.recurrence?.includes('"2026-12-25"'), JSON.stringify(text))
     const cleared = await call('update_task', { id: plain.id, repeat_until: '', skip_dates: [] })
     ok('limits can be cleared', cleared?.recurrence === 'daily', JSON.stringify(cleared))
     const bad = await call('create_task', { title: 'TEST bad', repeat_until: '2026-12-30' })
