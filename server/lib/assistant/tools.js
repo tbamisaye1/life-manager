@@ -177,7 +177,7 @@ export function buildTools(record) {
   )
 
   const createTask = tool(
-    async ({ title, due_date, priority, project, notes, recurrence, days_of_week, repeat_until, skip_dates, emoji, is_homework, is_exam, parent_title, subtasks }) => {
+    async ({ title, due_date, priority, project, notes, recurrence, days_of_week, repeat_until, skip_dates, emoji, is_homework, is_exam, is_shopping, parent_title, subtasks }) => {
       const ts = now()
       let parentId = null
       if (parent_title) {
@@ -194,18 +194,19 @@ export function buildTools(record) {
       const projectId = await resolveProjectId(project)
       const hw = parentId ? 0 : is_homework ? 1 : 0
       const exam = parentId ? 0 : is_exam ? 1 : 0
+      const shopping = !parentId && is_shopping ? 1 : 0
       const recurrenceValue = parentId ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week, { until: repeat_until, exclude: skip_dates })
       const sortMax = parentId
         ? (await db.prepare('SELECT COALESCE(MAX(sort_order), -1) m FROM tasks WHERE parent_id = ?').get(parentId)).m
         : -1
       const id = newId()
       await db
-        .prepare(`INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,parent_id,sort_order,source,created_at,updated_at)
-          VALUES (@id,@title,'todo',@emoji,@due,@priority,@recurrence,@pid,@notes,@hw,@exam,@parent_id,@sort,'assistant',@ts,@ts)`)
+        .prepare(`INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,is_shopping,parent_id,sort_order,source,created_at,updated_at)
+          VALUES (@id,@title,'todo',@emoji,@due,@priority,@recurrence,@pid,@notes,@hw,@exam,@shopping,@parent_id,@sort,'assistant',@ts,@ts)`)
         .run({
-          id, title, emoji: emoji || (parentId ? null : exam ? '📝' : hw ? '📚' : '📌'), due: normalizeDueDate(due_date),
+          id, title, emoji: emoji || (parentId ? null : exam ? '📝' : hw ? '📚' : shopping ? '🛒' : '📌'), due: normalizeDueDate(due_date),
           priority: priority || 'normal', recurrence: recurrenceValue,
-          pid: projectId, notes: notes || '', hw, exam, parent_id: parentId, sort: sortMax + 1, ts,
+          pid: projectId, notes: notes || '', hw, exam, shopping, parent_id: parentId, sort: sortMax + 1, ts,
         })
 
       const children = []
@@ -241,6 +242,7 @@ export function buildTools(record) {
         emoji: z.string().optional(),
         is_homework: z.boolean().optional().describe('true for school homework'),
         is_exam: z.boolean().optional().describe('true for exams / midterms / finals'),
+        is_shopping: z.boolean().optional().describe('true for things to buy; leave due_date out for the wishlist'),
         parent_title: z.string().optional().describe('add this as a subtask under a parent found by title'),
         subtasks: z.array(z.string()).optional().describe('checklist step titles under this new parent'),
       }),
@@ -277,7 +279,7 @@ export function buildTools(record) {
     const clause = words.map(() => 'title ILIKE ?').join(' AND ') || 'title ILIKE ?'
     const params = words.length ? words.map((w) => `%${w}%`) : [`%${title}%`]
     const guard = openOnly ? "status != 'done' AND " : ''
-    return db.prepare(`SELECT id, title, due_date, recurrence FROM tasks WHERE ${guard}${clause} ORDER BY created_at DESC LIMIT 1`).get(...params)
+    return db.prepare(`SELECT id, title, due_date, recurrence, is_shopping FROM tasks WHERE ${guard}${clause} ORDER BY created_at DESC LIMIT 1`).get(...params)
   }
 
   const updateTask = tool(

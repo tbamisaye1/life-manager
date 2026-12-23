@@ -117,6 +117,7 @@ export async function initDb() {
   // School homework flag (Tonight / This week homework views).
   await client.exec('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_homework INTEGER NOT NULL DEFAULT 0')
   await client.exec('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_exam INTEGER NOT NULL DEFAULT 0')
+  await client.exec('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_shopping INTEGER NOT NULL DEFAULT 0')
   // Nested subtasks (one level). Add columns first (no FK in ADD for Neon compat),
   // then index. Deleting a parent still cascades once the FK exists on fresh tables.
   await client.exec('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS parent_id TEXT')

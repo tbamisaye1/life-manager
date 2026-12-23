@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { AlertCircle, Moon, BookOpen, CalendarRange } from 'lucide-react'
+import { AlertCircle, Moon, BookOpen, CalendarRange, ShoppingCart, BookOpenText } from 'lucide-react'
 import { formatDate } from '../../lib/format'
 
 function greeting() {
@@ -27,17 +27,19 @@ function Stat({ to, icon: Icon, value, label, tone }) {
 }
 
 /** Greeting + at-a-glance counts at the top of Today. */
-export function TodayHero({ counts }) {
+export function TodayHero({ counts, unread }) {
   return (
     <div className="mb-6">
       <p className="text-sm text-zinc-400">{formatDate(new Date(), 'EEEE, MMMM d')}</p>
       <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-zinc-900">{greeting()} 👋</h1>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Stat to="/tasks?filter=overdue" icon={AlertCircle} value={counts.overdue || 0} label="Overdue" tone="bg-red-50 text-red-500" />
         <Stat to="/tasks?filter=tonight" icon={Moon} value={counts.dueToday || 0} label="Tonight" tone="bg-amber-50 text-amber-500" />
         <Stat to="/tasks?filter=homework_tonight" icon={BookOpen} value={counts.homeworkTonight || 0} label="HW tonight" tone="bg-indigo-50 text-indigo-600" />
         <Stat to="/tasks?filter=week" icon={CalendarRange} value={(counts.dueToday || 0) + (counts.dueThisWeek || 0)} label="This week" tone="bg-emerald-50 text-emerald-600" />
+        <Stat to="/shopping" icon={ShoppingCart} value={counts.shoppingDue || 0} label="To buy soon" tone="bg-teal-50 text-teal-600" />
+        <Stat to="/reading" icon={BookOpenText} value={unread} label="To read" tone="bg-violet-50 text-violet-600" />
       </div>
     </div>
   )

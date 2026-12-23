@@ -15,14 +15,16 @@ import {
 } from '../../lib/taskRecurrence'
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent']
+const UNITS = { daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)', yearly: 'year(s)' }
 const WD = DOW_LABEL.map((l, v) => ({ v, l: l[0] }))
 
 function initDraft(task) {
-  const { frequency, weekdays, until, exclude } = parseRecurrence(task?.recurrence)
+  const { frequency, weekdays, interval, until, exclude } = parseRecurrence(task?.recurrence)
   return {
     ...task,
     recurrenceFreq: frequency || 'single',
     weekdays: weekdays || [],
+    interval: interval || 1,
     until: until || '',
     exclude: exclude || [],
   }
@@ -84,6 +86,7 @@ export function TaskDetailModal({ task, open, onClose }) {
         : serializeRecurrence({
             frequency: draft.recurrenceFreq,
             weekdays: showDays ? draft.weekdays : null,
+            interval: draft.interval,
             until: draft.until,
             exclude: draft.exclude,
           }),
@@ -91,6 +94,7 @@ export function TaskDetailModal({ task, open, onClose }) {
       notes: draft.notes || '',
       is_homework: isSubtask ? 0 : draft.is_homework ? 1 : 0,
       is_exam: isSubtask ? 0 : draft.is_exam ? 1 : 0,
+      is_shopping: isSubtask ? 0 : draft.is_shopping ? 1 : 0,
     })
     onClose()
   }
@@ -135,7 +139,7 @@ export function TaskDetailModal({ task, open, onClose }) {
         </div>
 
         {!isSubtask && (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5">
               <input
                 type="checkbox"
@@ -158,6 +162,18 @@ export function TaskDetailModal({ task, open, onClose }) {
               <div className="leading-tight">
                 <p className="text-sm font-medium text-zinc-800">Exam</p>
                 <p className="text-xs text-zinc-500">Shows on the Exams tab</p>
+              </div>
+            </label>
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={!!Number(draft.is_shopping)}
+                onChange={(e) => set({ is_shopping: e.target.checked ? 1 : 0 })}
+                className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
+              />
+              <div className="leading-tight">
+                <p className="text-sm font-medium text-zinc-800">Shopping</p>
+                <p className="text-xs text-zinc-500">Shows on the Shopping page</p>
               </div>
             </label>
           </div>
@@ -225,6 +241,24 @@ export function TaskDetailModal({ task, open, onClose }) {
                 </option>
               ))}
             </Select>
+          </div>
+        )}
+
+        {showDays && !isSubtask && draft.weekdays.length === 0 && (
+          <div>
+            <Label htmlFor="repeat-every">Repeat every</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="repeat-every"
+                type="number"
+                min={1}
+                max={52}
+                value={draft.interval}
+                onChange={(e) => set({ interval: e.target.value })}
+                className="w-20"
+              />
+              <span className="text-sm text-zinc-500">{UNITS[draft.recurrenceFreq]}</span>
+            </div>
           </div>
         )}
 

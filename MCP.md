@@ -149,6 +149,21 @@ Local smoke: `node scripts/smoke-subtasks.mjs`
 
 ---
 
+## Shopping and reading (MCP)
+
+Shopping items are tasks with `is_shopping = 1`: a due date means "buy by", no due date means wishlist, and a repeating one is a saved set whose items are subtasks. Completing a set means "ordered": items untick and the next date counts from today.
+
+| Tool | Use |
+|------|-----|
+| `add_shopping` | Wishlist, buy-by-date, or `set` + `repeat_every_weeks` for a recurring order |
+| `list_shopping` | Dated items, sets with their items, wishlist |
+| `add_reading` | Daily brief saves its reading list here (links already saved are skipped) |
+| `list_reading` / `update_reading` | Find something to read (`max_minutes`), mark read, star |
+
+Local smoke: `npm run smoke:shopping`
+
+---
+
 ## Gym tools (Claude connector)
 
 Claude can fully manage the gym side of Life Manager:

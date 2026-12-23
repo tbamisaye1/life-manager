@@ -4,6 +4,7 @@
  * Stored in tasks.recurrence (TEXT):
  *   - "single" | "daily" | "weekly" | "monthly" | "yearly"  (legacy / simple)
  *   - JSON {"frequency":"weekly","weekdays":[1,5,6,0]}      (days matter)
+ *     or {"frequency":"weekly","interval":4}               (every 4 weeks)
  *     plus optional "until":"YYYY-MM-DD" (last day it can fall on, inclusive)
  *     and "exclude":["YYYY-MM-DD", …] (dates to skip)
  *
@@ -17,7 +18,8 @@ import { isYaleNoClassDay } from './yaleRecess.js'
 const FREQUENCIES = new Set(['single', 'daily', 'weekly', 'monthly', 'yearly'])
 const DOW_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const DOW_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const SINGLE = { frequency: 'single', weekdays: null, until: null, exclude: null }
+const UNIT = { daily: 'days', weekly: 'weeks', monthly: 'months', yearly: 'years' }
+const SINGLE = { frequency: 'single', weekdays: null, interval: null, until: null, exclude: null }
 
 function normalizeWeekdays(raw) {
   if (!Array.isArray(raw) || !raw.length) return null
@@ -45,6 +47,12 @@ function normalizeDay(raw) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day ? day : null
 }
 
+/** "Every N …" as a whole number from 2 to 52; 1 or anything else means every time. */
+function normalizeInterval(raw) {
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 2 && n <= 52 ? n : null
+}
+
 function normalizeExclude(raw) {
   if (!Array.isArray(raw)) return null
   const days = [...new Set(raw.map(normalizeDay).filter(Boolean))].sort()
@@ -61,6 +69,7 @@ export function parseRecurrence(value) {
     return {
       frequency,
       weekdays: normalizeWeekdays(value.weekdays ?? value.days_of_week),
+      interval: normalizeInterval(value.interval),
       until: normalizeDay(value.until),
       exclude: normalizeExclude(value.exclude),
     }
@@ -88,12 +97,15 @@ export function parseRecurrence(value) {
  * Persist form for the TEXT column. Plain enum when there are no extra rules; JSON otherwise.
  */
 export function serializeRecurrence(input) {
-  const { frequency, weekdays, until, exclude } = parseRecurrence(input)
+  const { frequency, weekdays, interval, until, exclude } = parseRecurrence(input)
   if (frequency === 'single' || !frequency) return 'single'
-  if (!weekdays && !until && !exclude) return frequency
+  // "Every N weeks" and "on these days" don't combine: picked days win.
+  const every = weekdays ? null : interval
+  if (!weekdays && !every && !until && !exclude) return frequency
   return JSON.stringify({
     frequency,
     ...(weekdays && { weekdays }),
+    ...(every && { interval: every }),
     ...(until && { until }),
     ...(exclude && { exclude }),
   })
@@ -101,7 +113,7 @@ export function serializeRecurrence(input) {
 
 /** Build storage value from MCP/HTTP fields. `daysOfWeek: undefined` keeps existing weekdays from recurrence; `[]` clears them.
  * `until` / `exclude` work the same way: undefined keeps, null / '' / [] clears. */
-export function encodeRecurrenceFields(recurrence, daysOfWeek, { until, exclude } = {}) {
+export function encodeRecurrenceFields(recurrence, daysOfWeek, { until, exclude, interval } = {}) {
   const base = parseRecurrence(recurrence ?? 'single')
   const weekdays = daysOfWeek === undefined ? base.weekdays : normalizeWeekdays(daysOfWeek)
   let frequency = base.frequency
@@ -110,6 +122,7 @@ export function encodeRecurrenceFields(recurrence, daysOfWeek, { until, exclude 
   return serializeRecurrence({
     frequency,
     weekdays,
+    interval: interval === undefined ? base.interval : interval,
     until: until === undefined ? base.until : until,
     exclude: exclude === undefined ? base.exclude : exclude,
   })
@@ -124,7 +137,8 @@ export function isRecurring(value) {
  * One raw step forward (no recess skip). Used internally by advanceDue.
  */
 function advanceDueOnce(due, recurrence) {
-  const { frequency, weekdays } = parseRecurrence(recurrence)
+  const { frequency, weekdays, interval } = parseRecurrence(recurrence)
+  const n = interval || 1
   const dateOnly = !due || due.length <= 10
   const base = due ? new Date(dateOnly ? `${due.slice(0, 10)}T12:00:00` : due) : new Date()
 
@@ -140,10 +154,10 @@ function advanceDueOnce(due, recurrence) {
     return formatDue(cur, due, dateOnly)
   }
 
-  if (frequency === 'monthly') base.setMonth(base.getMonth() + 1)
-  else if (frequency === 'yearly') base.setFullYear(base.getFullYear() + 1)
-  else if (frequency === 'weekly') base.setDate(base.getDate() + 7)
-  else base.setDate(base.getDate() + 1) // daily
+  if (frequency === 'monthly') base.setMonth(base.getMonth() + n)
+  else if (frequency === 'yearly') base.setFullYear(base.getFullYear() + n)
+  else if (frequency === 'weekly') base.setDate(base.getDate() + 7 * n)
+  else base.setDate(base.getDate() + n) // daily
   return formatDue(base, due, dateOnly)
 }
 
@@ -151,10 +165,11 @@ function advanceDueOnce(due, recurrence) {
  * Advance a due date by one occurrence, preserving date-only vs timed ISO.
  * With weekdays, walks forward day-by-day to the next matching weekday.
  * Skips Yale recesses / no-class days so weekly homework does not land on break,
- * plus any dates in the rule's own exclude list.
+ * plus any dates in the rule's own exclude list. Pass skipRecess: false for
+ * things that carry on over breaks (shopping).
  * @returns {string|null} null when the series has ended (next date is past `until`)
  */
-export function advanceDue(due, recurrence) {
+export function advanceDue(due, recurrence, { skipRecess = true } = {}) {
   const { until, exclude } = parseRecurrence(recurrence)
   let next = advanceDueOnce(due, recurrence)
   let recessSkips = 0
@@ -162,7 +177,7 @@ export function advanceDue(due, recurrence) {
     const day = next.slice(0, 10)
     if (until && day > until) return null
     if (!exclude?.includes(day)) {
-      if (!isYaleNoClassDay(next) || recessSkips >= 14) return next
+      if (!skipRecess || !isYaleNoClassDay(next) || recessSkips >= 14) return next
       recessSkips++
     }
     next = advanceDueOnce(next, recurrence)
@@ -199,9 +214,9 @@ function shortDay(day) {
 }
 
 export function formatRecurrenceLabel(value) {
-  const { frequency, weekdays, until, exclude } = parseRecurrence(value)
+  const { frequency, weekdays, interval, until, exclude } = parseRecurrence(value)
   if (frequency === 'single') return null
-  const parts = [frequency[0].toUpperCase() + frequency.slice(1)]
+  const parts = [interval ? `Every ${interval} ${UNIT[frequency]}` : frequency[0].toUpperCase() + frequency.slice(1)]
   if (weekdays) parts.push(weekdays.map((d) => DOW_LABEL[d]).join(', '))
   if (until) parts.push(`until ${shortDay(until)}`)
   if (exclude) parts.push(`${exclude.length} skipped`)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckSquare, Calendar, StickyNote } from 'lucide-react'
+import { CheckSquare, Calendar, StickyNote, ShoppingCart } from 'lucide-react'
 import { Modal, Button, Input, Select, Label } from '../ui'
 import { DueField } from '../tasks/DueField'
 import { cn } from '../../lib/cn'
@@ -7,6 +7,7 @@ import { tasks, events, notes, projects as projectsResource } from '../../hooks/
 
 const TYPES = [
   { key: 'task', label: 'Task', icon: CheckSquare },
+  { key: 'shopping', label: 'Buy', icon: ShoppingCart },
   { key: 'event', label: 'Event', icon: Calendar },
   { key: 'note', label: 'Note', icon: StickyNote },
 ]
@@ -41,6 +42,8 @@ export function QuickAdd({ open, onClose }) {
         is_exam: isExam ? 1 : 0,
         emoji: isExam ? '📝' : isHomework ? '📚' : undefined,
       })
+    } else if (type === 'shopping') {
+      await createTask.mutateAsync({ title, due_date: date || null, project_id: projectId || null, is_shopping: 1 })
     } else if (type === 'event') {
       await createEvent.mutateAsync({ title, start: date || new Date().toISOString().slice(0, 10), all_day: !date.includes('T'), project_id: projectId || null })
     } else {
@@ -84,7 +87,7 @@ export function QuickAdd({ open, onClose }) {
 
         <div>
           <Label>Title</Label>
-          <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`New ${type}…`} />
+          <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={type === 'shopping' ? 'What do you need to buy?' : `New ${type}…`} />
         </div>
 
         {type === 'task' && (
@@ -118,10 +121,11 @@ export function QuickAdd({ open, onClose }) {
 
         {type !== 'note' && (
           <div className="grid grid-cols-2 gap-3">
-            {type === 'task' ? (
+            {type === 'task' || type === 'shopping' ? (
               <DueField
                 value={date}
                 onChange={setDate}
+                label={type === 'shopping' ? 'Buy by (leave empty for wishlist)' : 'Due'}
                 className="col-span-2 sm:col-span-1"
               />
             ) : (

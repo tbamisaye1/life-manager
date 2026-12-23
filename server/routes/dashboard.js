@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { localDateStr } from '../lib/helpers.js'
+import { filterTasks } from '../lib/taskFilters.js'
+import { nextReading } from '../lib/reading.js'
 import { isDoneForPeriod } from '../lib/period.js'
 import { DUE_SORT_KEY_T, isDueWithinNextHours } from '../lib/dueDate.js'
 
@@ -72,6 +74,14 @@ router.get('/today', async (req, res) => {
     WHERE t.parent_id IS NULL AND t.status != 'done' AND t.priority IN ('high','urgent')
     ORDER BY CASE t.priority WHEN 'urgent' THEN 0 ELSE 1 END, (t.due_date IS NULL), ${DUE_SORT_KEY_T}`).all()
 
+  // Everything still to buy: dated first (sorted by due), then the wishlist.
+  const shopping = filterTasks(
+    await db.prepare(`${TASK_SELECT} WHERE t.parent_id IS NULL AND t.is_shopping = 1 AND t.status != 'done' ORDER BY t.created_at DESC`).all(),
+    'shopping',
+  )
+  const shoppingDue = shopping.filter((t) => t.due_date && t.due_date <= localDateStr(inDays(8))).length
+  const reading = await nextReading(3)
+
   res.json({
     date: todayDate,
     events,
@@ -84,6 +94,8 @@ router.get('/today', async (req, res) => {
     examsThisWeek,
     examsUpcoming,
     pinned,
+    shopping,
+    reading,
     priorities: priorities.map((p) => ({ ...p, done_for_period: isDoneForPeriod(p) })),
     counts: {
       needsReply,
@@ -97,6 +109,7 @@ router.get('/today', async (req, res) => {
       examsThisWeek: examsThisWeek.length,
       examsUpcoming: examsUpcoming.length,
       pinned: pinned.length,
+      shoppingDue,
     },
   })
 })

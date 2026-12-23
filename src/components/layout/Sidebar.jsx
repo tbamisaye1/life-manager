@@ -30,6 +30,7 @@ function useNavBadges() {
   return {
     '/tasks': c.overdue,
     '/exams': c.examsUpcoming ?? c.examsThisWeek,
+    '/shopping': c.shoppingDue,
     '/email': c.needsReply,
     '/replies': c.replyQueue,
   }

@@ -26,6 +26,10 @@ function isExam(task) {
   return Number(task.is_exam) === 1 || task.is_exam === true
 }
 
+export function isShopping(task) {
+  return Number(task.is_shopping) === 1 || task.is_shopping === true
+}
+
 /** Top-level tasks only (subtasks nest under a parent and stay out of list filters). */
 export function isTopLevel(task) {
   return !task?.parent_id
@@ -84,7 +88,9 @@ export function isValidTaskFilter(filter, presetKeys = []) {
 export function matchesFilter(task, filter) {
   if (filter === 'done') return task.status === 'done'
   if (task.status === 'done') return false // active filters exclude completed
-  if (filter === 'all') return true
+  if (filter === 'shopping') return isShopping(task)
+  // Undated shopping is the wishlist: it lives on the Shopping page, not among to-dos.
+  if (filter === 'all') return !isShopping(task) || !!task.due_date
   if (filter === 'homework') return isHomework(task)
   if (filter === 'exam' || filter === 'exams') return isExam(task)
 
@@ -162,13 +168,14 @@ export function countForFilter(tasks, filter) {
 export function taskCounts(tasks) {
   const top = tasks.filter((t) => isTopLevel(t))
   return {
-    all: top.filter((t) => t.status !== 'done').length,
+    all: top.filter((t) => matchesFilter(t, 'all')).length,
     overdue: top.filter((t) => matchesFilter(t, 'overdue')).length,
     tonight: top.filter((t) => matchesFilter(t, 'tonight')).length,
     week: top.filter((t) => matchesFilter(t, 'week')).length,
     homework: top.filter((t) => matchesFilter(t, 'homework')).length,
     homework_tonight: top.filter((t) => matchesFilter(t, 'homework_tonight')).length,
     homework_week: top.filter((t) => matchesFilter(t, 'homework_week')).length,
+    shopping: top.filter((t) => matchesFilter(t, 'shopping')).length,
     exam: top.filter((t) => matchesFilter(t, 'exam')).length,
     exam_tonight: top.filter((t) => matchesFilter(t, 'exam_tonight')).length,
     exam_week: top.filter((t) => matchesFilter(t, 'exam_week')).length,

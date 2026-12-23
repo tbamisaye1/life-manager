@@ -20,6 +20,7 @@ const ALLOWED = [
   'notes',
   'is_homework',
   'is_exam',
+  'is_shopping',
   'parent_id',
   'sort_order',
 ]
@@ -100,10 +101,12 @@ router.post('/', async (req, res) => {
   const recurrence = encodeRecurrenceFields(req.body.recurrence, req.body.days_of_week ?? req.body.weekdays, {
     until: req.body.repeat_until,
     exclude: req.body.skip_dates,
+    interval: req.body.repeat_every,
   })
   // Subtasks stay out of homework/exam buckets so Tonight / HW views stay clean.
   const isExam = parent ? 0 : asFlag(req.body.is_exam)
   const isHomework = parent ? 0 : asFlag(req.body.is_homework)
+  const isShopping = parent ? 0 : asFlag(req.body.is_shopping)
   const projectId = req.body.project_id || parent?.project_id || null
   const sortOrder =
     req.body.sort_order != null && Number.isFinite(Number(req.body.sort_order))
@@ -112,14 +115,14 @@ router.post('/', async (req, res) => {
 
   await db
     .prepare(
-      `INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,parent_id,sort_order,source,created_at,updated_at)
-    VALUES (@id,@title,@status,@emoji,@due_date,@priority,@recurrence,@project_id,@notes,@is_homework,@is_exam,@parent_id,@sort_order,'local',@ts,@ts)`,
+      `INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,is_shopping,parent_id,sort_order,source,created_at,updated_at)
+    VALUES (@id,@title,@status,@emoji,@due_date,@priority,@recurrence,@project_id,@notes,@is_homework,@is_exam,@is_shopping,@parent_id,@sort_order,'local',@ts,@ts)`,
     )
     .run({
       id,
       title: title.trim(),
       status: req.body.status || 'todo',
-      emoji: req.body.emoji || (parent ? null : isExam ? '📝' : isHomework ? '📚' : '📄'),
+      emoji: req.body.emoji || (parent ? null : isExam ? '📝' : isHomework ? '📚' : isShopping ? '🛒' : '📄'),
       due_date: normalizeDueDate(req.body.due_date),
       priority: req.body.priority || 'normal',
       recurrence: parent ? 'single' : recurrence,
@@ -127,6 +130,7 @@ router.post('/', async (req, res) => {
       notes: req.body.notes || '',
       is_homework: isHomework,
       is_exam: isExam,
+      is_shopping: isShopping,
       parent_id: parent?.id || null,
       sort_order: sortOrder,
       ts,
@@ -162,23 +166,26 @@ router.patch('/:id', async (req, res) => {
 
   if ('is_homework' in patch) patch.is_homework = asFlag(patch.is_homework)
   if ('is_exam' in patch) patch.is_exam = asFlag(patch.is_exam)
-  // Subtasks never participate in homework/exam filters.
+  if ('is_shopping' in patch) patch.is_shopping = asFlag(patch.is_shopping)
+  // Subtasks never participate in homework/exam/shopping filters.
   if (patch.parent_id || (!('parent_id' in patch) && existing.parent_id)) {
     patch.is_homework = 0
     patch.is_exam = 0
+    patch.is_shopping = 0
   }
   if ('due_date' in patch) patch.due_date = normalizeDueDate(patch.due_date)
-  const hasRuleFields = ['days_of_week', 'weekdays', 'repeat_until', 'skip_dates'].some((k) => k in patch)
+  const hasRuleFields = ['days_of_week', 'weekdays', 'repeat_until', 'skip_dates', 'repeat_every'].some((k) => k in patch)
   if (hasRuleFields || (patch.recurrence && typeof patch.recurrence === 'object')) {
     patch.recurrence = encodeRecurrenceFields(
       patch.recurrence ?? existing.recurrence,
       patch.days_of_week ?? patch.weekdays,
-      { until: patch.repeat_until, exclude: patch.skip_dates },
+      { until: patch.repeat_until, exclude: patch.skip_dates, interval: patch.repeat_every },
     )
     delete patch.days_of_week
     delete patch.weekdays
     delete patch.repeat_until
     delete patch.skip_dates
+    delete patch.repeat_every
   } else if (typeof patch.recurrence === 'string') {
     patch.recurrence = serializeRecurrence(patch.recurrence)
   }

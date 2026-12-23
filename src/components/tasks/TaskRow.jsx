@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Repeat, BookOpen, GraduationCap } from 'lucide-react'
+import { Repeat, BookOpen, GraduationCap, ShoppingCart } from 'lucide-react'
 import { Checkbox } from '../ui/Checkbox'
 import { DeadlineBadge } from '../ui/DeadlineBadge'
 import { ProjectTag } from '../ui/ProjectTag'
 import { cn } from '../../lib/cn'
 import { formatRecurrenceLabel } from '../../lib/taskRecurrence'
-import { subtaskProgress, subtasksOf } from '../../lib/taskFilters'
+import { isShopping, subtaskProgress, subtasksOf } from '../../lib/taskFilters'
 import { SubtaskExpandButton, SubtaskProgressChip } from './SubtasksEditor'
 
 /** One task row — checkbox, title, project, deadline badge. Notion-style. */
@@ -48,6 +48,11 @@ export function TaskRow({ task, allTasks = [], onToggle, onOpen }) {
           {homework && exam && (
             <span className="hidden shrink-0 items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 sm:inline-flex">
               <BookOpen className="h-3 w-3" /> HW
+            </span>
+          )}
+          {isShopping(task) && (
+            <span className="hidden shrink-0 items-center gap-1 rounded-md bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-700 sm:inline-flex">
+              <ShoppingCart className="h-3 w-3" /> Buy
             </span>
           )}
           {recurrenceLabel && (

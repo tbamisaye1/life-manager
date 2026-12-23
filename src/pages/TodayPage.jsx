@@ -7,6 +7,8 @@ import { ScheduleItem } from '../components/today/ScheduleItem'
 import { TaskRow } from '../components/tasks/TaskRow'
 import { TaskDetailModal } from '../components/tasks/TaskDetailModal'
 import { PriorityItem } from '../components/priorities/PriorityItem'
+import { ShoppingCard } from '../components/shopping/ShoppingCard'
+import { ReadingCard } from '../components/reading/ReadingCard'
 import { useToday, useCheckPriority } from '../hooks/resources'
 import { useToggleTask } from '../hooks/useTaskActions'
 
@@ -26,13 +28,15 @@ export default function TodayPage() {
     dueThisWeek = [],
     homeworkTonight = [],
     homeworkThisWeek = [],
+    shopping = [],
+    reading = { next: [], unread: 0 },
     priorities,
     counts,
   } = data
 
   return (
     <div>
-      <TodayHero counts={counts} />
+      <TodayHero counts={counts} unread={reading.unread} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="space-y-6">
@@ -103,6 +107,10 @@ export default function TodayPage() {
               </div>
             )}
           </SectionCard>
+
+          <ShoppingCard items={shopping} onToggle={toggle} onOpen={setSelected} />
+
+          {reading.unread > 0 && <ReadingCard reading={reading} />}
 
           <SectionCard title="Daily priorities" icon={ListChecks} to="/priorities">
             {priorities.length === 0 ? (

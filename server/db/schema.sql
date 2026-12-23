@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   notes         TEXT,
   is_homework   INTEGER NOT NULL DEFAULT 0,      -- 1 = school homework (Tonight / This week views)
   is_exam       INTEGER NOT NULL DEFAULT 0,      -- 1 = exam / midterm / final (Exams tab)
+  is_shopping   INTEGER NOT NULL DEFAULT 0,      -- 1 = something to buy (no due date = wishlist, repeating = saved set)
   parent_id     TEXT REFERENCES tasks(id) ON DELETE CASCADE,  -- null = top-level; set = subtask
   sort_order    INTEGER NOT NULL DEFAULT 0,      -- order among siblings (esp. subtasks)
   source        TEXT NOT NULL DEFAULT 'local',   -- local | google | notion
@@ -294,6 +295,25 @@ CREATE TABLE IF NOT EXISTS bored_items (
   body          TEXT NOT NULL DEFAULT '',        -- TipTap JSON (stringified)
   done          INTEGER NOT NULL DEFAULT 0,
   sort_order    INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+-- Reading list, filled by the daily brief. `section` / `topic` are display labels.
+CREATE TABLE IF NOT EXISTS reading_items (
+  id            TEXT PRIMARY KEY,
+  title         TEXT NOT NULL,
+  url           TEXT NOT NULL UNIQUE,
+  source        TEXT,
+  author        TEXT,
+  kind          TEXT NOT NULL DEFAULT 'article',
+  minutes       INTEGER,
+  why           TEXT,
+  section       TEXT,
+  topic         TEXT,
+  date          TEXT NOT NULL,                   -- YYYY-MM-DD it was recommended
+  saved         INTEGER NOT NULL DEFAULT 0,
+  read_at       TEXT,                            -- null = still to read
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );

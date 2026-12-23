@@ -1,6 +1,7 @@
 import {
   Sun, Bot, CalendarClock, CheckSquare, Calendar, ListChecks, Sparkles, TrendingUp,
   FolderKanban, Mail, StickyNote, MessageSquare, Dumbbell, Trophy, Settings, Pin, GraduationCap,
+  ShoppingCart, BookOpenText,
 } from 'lucide-react'
 
 // Single source of truth for primary navigation. Sidebar renders from this,
@@ -15,6 +16,8 @@ export const NAV_SECTIONS = [
       { path: '/calendar', label: 'Calendar', icon: Calendar },
       { path: '/tasks', label: 'Tasks', icon: CheckSquare },
       { path: '/exams', label: 'Exams', icon: GraduationCap },
+      { path: '/shopping', label: 'Shopping', icon: ShoppingCart },
+      { path: '/reading', label: 'Reading', icon: BookOpenText },
       { path: '/notes', label: 'Notes & Ideas', icon: StickyNote },
       { path: '/pins', label: 'Pinboard', icon: Pin },
       { path: '/priorities', label: 'Daily Priorities', icon: ListChecks },

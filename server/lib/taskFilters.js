@@ -20,11 +20,17 @@ function isExam(task) {
   return Number(task.is_exam) === 1 || task.is_exam === true
 }
 
+export function isShopping(task) {
+  return Number(task.is_shopping) === 1 || task.is_shopping === true
+}
+
 /** Match a task against the same filter keys the web UI uses. */
 export function matchesFilter(task, filter) {
   if (filter === 'done') return task.status === 'done'
   if (task.status === 'done') return false
-  if (filter === 'all' || filter === 'open') return true
+  if (filter === 'shopping') return isShopping(task)
+  // Undated shopping is the wishlist: it lives on the Shopping page, not among to-dos.
+  if (filter === 'all' || filter === 'open') return !isShopping(task) || !!task.due_date
   if (filter === 'homework') return isHomework(task)
   if (filter === 'exam' || filter === 'exams') return isExam(task)
 

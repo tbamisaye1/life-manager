@@ -7,6 +7,7 @@ import {
   BookMarked,
   CheckCircle2,
   GraduationCap,
+  ShoppingCart,
 } from 'lucide-react'
 
 // Filter definitions for the tasks list. Kept in a non-component module so the
@@ -28,6 +29,10 @@ export const TASK_FILTER_GROUPS = [
       { key: 'homework_week', label: 'HW This Week', icon: BookOpen },
       { key: 'homework', label: 'All Homework', icon: BookOpen },
     ],
+  },
+  {
+    id: 'shopping',
+    filters: [{ key: 'shopping', label: 'Shopping', icon: ShoppingCart }],
   },
   {
     id: 'done',

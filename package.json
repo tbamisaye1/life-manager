@@ -16,6 +16,7 @@
     "smoke:gym": "node scripts/smoke-gym-mcp.mjs",
     "smoke:homework": "node scripts/smoke-homework-mcp.mjs",
     "smoke:subtasks": "node scripts/smoke-subtasks.mjs",
+    "smoke:shopping": "node scripts/smoke-shopping.mjs",
     "smoke:mcp-oauth": "node scripts/smoke-mcp-oauth.mjs"
   },
   "dependencies": {

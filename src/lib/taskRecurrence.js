@@ -7,7 +7,8 @@ const FREQUENCIES = new Set(['single', 'daily', 'weekly', 'monthly', 'yearly'])
 export const DOW_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 export const DOW_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const RECURRENCE_FREQUENCIES = ['single', 'daily', 'weekly', 'monthly', 'yearly']
-const SINGLE = { frequency: 'single', weekdays: null, until: null, exclude: null }
+const UNIT = { daily: 'days', weekly: 'weeks', monthly: 'months', yearly: 'years' }
+const SINGLE = { frequency: 'single', weekdays: null, interval: null, until: null, exclude: null }
 
 function normalizeWeekdays(raw) {
   if (!Array.isArray(raw) || !raw.length) return null
@@ -35,6 +36,12 @@ function normalizeDay(raw) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day ? day : null
 }
 
+/** "Every N …" as a whole number from 2 to 52; 1 or anything else means every time. */
+function normalizeInterval(raw) {
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 2 && n <= 52 ? n : null
+}
+
 function normalizeExclude(raw) {
   if (!Array.isArray(raw)) return null
   const days = [...new Set(raw.map(normalizeDay).filter(Boolean))].sort()
@@ -48,6 +55,7 @@ export function parseRecurrence(value) {
     return {
       frequency,
       weekdays: normalizeWeekdays(value.weekdays ?? value.days_of_week),
+      interval: normalizeInterval(value.interval),
       until: normalizeDay(value.until),
       exclude: normalizeExclude(value.exclude),
     }
@@ -70,12 +78,15 @@ export function parseRecurrence(value) {
 }
 
 export function serializeRecurrence(input) {
-  const { frequency, weekdays, until, exclude } = parseRecurrence(input)
+  const { frequency, weekdays, interval, until, exclude } = parseRecurrence(input)
   if (frequency === 'single' || !frequency) return 'single'
-  if (!weekdays && !until && !exclude) return frequency
+  // "Every N weeks" and "on these days" don't combine: picked days win.
+  const every = weekdays ? null : interval
+  if (!weekdays && !every && !until && !exclude) return frequency
   return JSON.stringify({
     frequency,
     ...(weekdays && { weekdays }),
+    ...(every && { interval: every }),
     ...(until && { until }),
     ...(exclude && { exclude }),
   })
@@ -86,9 +97,9 @@ function shortDay(day) {
 }
 
 export function formatRecurrenceLabel(value) {
-  const { frequency, weekdays, until, exclude } = parseRecurrence(value)
+  const { frequency, weekdays, interval, until, exclude } = parseRecurrence(value)
   if (frequency === 'single') return null
-  const parts = [frequency[0].toUpperCase() + frequency.slice(1)]
+  const parts = [interval ? `Every ${interval} ${UNIT[frequency]}` : frequency[0].toUpperCase() + frequency.slice(1)]
   if (weekdays) parts.push(weekdays.map((d) => DOW_LABEL[d]).join(', '))
   if (until) parts.push(`until ${shortDay(until)}`)
   if (exclude) parts.push(`${exclude.length} skipped`)

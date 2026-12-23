@@ -19,6 +19,8 @@ import { matchesFilter } from '../lib/taskFilters.js'
 import { alignDue, encodeRecurrenceFields, isRecurring } from '../lib/taskRecurrence.js'
 import { rollRecurringTask } from '../lib/taskRoll.js'
 import { registerGymTools } from './gymTools.js'
+import { registerReadingTools } from './readingTools.js'
+import { registerShoppingTools } from './shoppingTools.js'
 
 const recurrenceEnum = z.enum(['single', 'daily', 'weekly', 'monthly', 'yearly'])
 /** 0=Sun .. 6=Sat, same as calendar events. Also accepts mon/tue/… strings via encode. */
@@ -34,6 +36,7 @@ const repeatLimitFields = {
     .optional()
     .describe('YYYY-MM-DD, last day a repeating task can fall on (inclusive); empty string removes the end date'),
   // Clients holding an older tool schema send arrays as text, so accept that too.
+  repeat_every: z.number().int().min(1).max(52).optional().describe('repeat every N days/weeks/months, e.g. recurrence weekly + repeat_every 4 = every 4 weeks. Not combined with days_of_week'),
   skip_dates: z
     .preprocess((v) => (typeof v === 'string' ? v.split(/[\s,"[\]]+/).filter(Boolean) : v), z.array(daySchema).optional())
     .optional()
@@ -41,10 +44,10 @@ const repeatLimitFields = {
 }
 
 // Qualify with t. — JOINs make bare `id` ambiguous.
-const TASK_COLS = `t.id, t.title, t.status, t.emoji, t.due_date, t.priority, t.recurrence, t.project_id, t.notes, t.is_homework, t.is_exam, t.parent_id, t.sort_order, t.completed_at,
+const TASK_COLS = `t.id, t.title, t.status, t.emoji, t.due_date, t.priority, t.recurrence, t.project_id, t.notes, t.is_homework, t.is_exam, t.is_shopping, t.parent_id, t.sort_order, t.completed_at,
   (SELECT COUNT(*)::int FROM tasks c WHERE c.parent_id = t.id) AS subtask_total,
   (SELECT COUNT(*)::int FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS subtask_done`
-const TASK_COLS_PLAIN = `id, title, status, emoji, due_date, priority, recurrence, project_id, notes, is_homework, is_exam, parent_id, sort_order, completed_at`
+const TASK_COLS_PLAIN = `id, title, status, emoji, due_date, priority, recurrence, project_id, notes, is_homework, is_exam, is_shopping, parent_id, sort_order, completed_at`
 
 function jsonResult(data) {
   return {
@@ -107,9 +110,11 @@ async function insertTaskRow({
   notes,
   is_homework,
   is_exam,
+  is_shopping,
   recurrence,
   days_of_week,
   repeat_until,
+  repeat_every,
   skip_dates,
   emoji,
   parentId,
@@ -125,9 +130,10 @@ async function insertTaskRow({
 
   const exam = parent ? 0 : examFlag(is_exam)
   const hw = parent ? 0 : homeworkFlag(is_homework)
-  const recurrenceValue = parent ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week, { until: repeat_until, exclude: skip_dates })
-  if ((repeat_until || skip_dates?.length) && !isRecurring(recurrenceValue)) {
-    return { ok: false, message: 'repeat_until and skip_dates need a repeating top-level task. Set recurrence (e.g. daily).' }
+  const shopping = parent || !is_shopping ? 0 : 1
+  const recurrenceValue = parent ? 'single' : encodeRecurrenceFields(recurrence || 'single', days_of_week, { until: repeat_until, exclude: skip_dates, interval: repeat_every })
+  if ((repeat_until || repeat_every > 1 || skip_dates?.length) && !isRecurring(recurrenceValue)) {
+    return { ok: false, message: 'repeat_until, repeat_every and skip_dates need a repeating top-level task. Set recurrence (e.g. daily).' }
   }
   const due = alignDue(normalizeDueDate(due_date), recurrenceValue)
   const sortOrder = parent ? await nextSubtaskSort(parent.id) : 0
@@ -135,13 +141,13 @@ async function insertTaskRow({
 
   await db
     .prepare(
-      `INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,parent_id,sort_order,source,created_at,updated_at)
-       VALUES (@id,@title,'todo',@emoji,@due,@priority,@recurrence,@pid,@notes,@hw,@exam,@parent_id,@sort_order,@source,@ts,@ts)`,
+      `INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,is_shopping,parent_id,sort_order,source,created_at,updated_at)
+       VALUES (@id,@title,'todo',@emoji,@due,@priority,@recurrence,@pid,@notes,@hw,@exam,@shopping,@parent_id,@sort_order,@source,@ts,@ts)`,
     )
     .run({
       id,
       title: title.trim(),
-      emoji: emoji || (parent ? null : exam ? '📝' : hw ? '📚' : '📌'),
+      emoji: emoji || (parent ? null : exam ? '📝' : hw ? '📚' : shopping ? '🛒' : '📌'),
       due,
       priority: priority || 'normal',
       recurrence: recurrenceValue,
@@ -149,6 +155,7 @@ async function insertTaskRow({
       notes: notes || '',
       hw,
       exam,
+      shopping,
       parent_id: parent?.id || null,
       sort_order: sortOrder,
       source,
@@ -162,13 +169,9 @@ async function insertTaskRow({
     recurrence: recurrenceValue,
     is_homework: !!hw,
     is_exam: !!exam,
+    is_shopping: !!shopping,
     parent_id: parent?.id || null,
   }
-}
-
-function matchesBucket(task, filter) {
-  if (filter === 'open') return task.status !== 'done'
-  return matchesFilter(task, filter)
 }
 
 /** Build a fresh McpServer with Life Manager tools registered. */
@@ -200,14 +203,14 @@ export function createLifeManagerMcpServer() {
         )
         .all(today)
 
-      const overdue = rows.filter((t) => matchesBucket(t, 'overdue'))
-      const tonight = rows.filter((t) => matchesBucket(t, 'tonight'))
-      const week = rows.filter((t) => matchesBucket(t, 'week'))
-      const homeworkTonight = rows.filter((t) => matchesBucket(t, 'homework_tonight'))
-      const homeworkWeek = rows.filter((t) => matchesBucket(t, 'homework_week'))
-      const examsTonight = rows.filter((t) => matchesBucket(t, 'exam_tonight'))
-      const examsWeek = rows.filter((t) => matchesBucket(t, 'exam_week'))
-      const examsUpcoming = rows.filter((t) => matchesBucket(t, 'exam_upcoming'))
+      const overdue = rows.filter((t) => matchesFilter(t, 'overdue'))
+      const tonight = rows.filter((t) => matchesFilter(t, 'tonight'))
+      const week = rows.filter((t) => matchesFilter(t, 'week'))
+      const homeworkTonight = rows.filter((t) => matchesFilter(t, 'homework_tonight'))
+      const homeworkWeek = rows.filter((t) => matchesFilter(t, 'homework_week'))
+      const examsTonight = rows.filter((t) => matchesFilter(t, 'exam_tonight'))
+      const examsWeek = rows.filter((t) => matchesFilter(t, 'exam_week'))
+      const examsUpcoming = rows.filter((t) => matchesFilter(t, 'exam_upcoming'))
 
       return jsonResult({
         date: today,
@@ -239,7 +242,7 @@ export function createLifeManagerMcpServer() {
     'list_tasks',
     {
       description:
-        'List top-level tasks with a filter (subtasks are nested under parents; use list_subtasks). Filters: open, done, all, overdue, tonight, week, homework, homework_tonight, homework_week, exam, exam_tonight, exam_week, exam_upcoming, exam_overdue.',
+        'List top-level tasks with a filter (subtasks are nested under parents; use list_subtasks). Filters: open, done, all, overdue, tonight, week, homework, homework_tonight, homework_week, exam, exam_tonight, exam_week, exam_upcoming, exam_overdue, shopping. Undated shopping (the wishlist) only shows under shopping; list_shopping gives the full shopping picture.',
       inputSchema: {
         filter: z
           .enum([
@@ -259,6 +262,7 @@ export function createLifeManagerMcpServer() {
             'exam_week',
             'exam_upcoming',
             'exam_overdue',
+            'shopping',
           ])
           .optional()
           .describe('defaults to open'),
@@ -275,7 +279,7 @@ export function createLifeManagerMcpServer() {
            ORDER BY (t.due_date IS NULL), ${DUE_SORT_KEY_T}, t.sort_order`,
         )
         .all()
-      const tasks = rows.filter((t) => matchesBucket(t, filter)).slice(0, limit)
+      const tasks = rows.filter((t) => matchesFilter(t, filter)).slice(0, limit)
       return jsonResult({ filter, count: tasks.length, tasks })
     },
   )
@@ -284,7 +288,7 @@ export function createLifeManagerMcpServer() {
     'create_task',
     {
       description:
-        'Create a task. Optional subtasks[] creates checklist children in one call (e.g. parent "CS PSET 3" + subtasks ["email teacher", "office hours", "hand in"]). Or pass parent_id / parent_title to add a single child under an existing task. Set is_homework=true for school assignments. Set is_exam=true for midterms/finals. For repeating tasks use recurrence plus optional days_of_week, repeat_until (end date) and skip_dates (dates to miss): make ONE repeating task, not one per day.',
+        'Create a task. Optional subtasks[] creates checklist children in one call (e.g. parent "CS PSET 3" + subtasks ["email teacher", "office hours", "hand in"]). Or pass parent_id / parent_title to add a single child under an existing task. Set is_homework=true for school assignments. Set is_exam=true for midterms/finals. For repeating tasks use recurrence plus optional days_of_week, repeat_until (end date) and skip_dates (dates to miss): make ONE repeating task, not one per day. For things to buy, use add_shopping instead.',
       inputSchema: {
         title: z.string(),
         due_date: z.string().optional().describe('YYYY-MM-DD or local datetime YYYY-MM-DDTHH:mm (date-only defaults to 11:00 PM)'),
@@ -293,6 +297,7 @@ export function createLifeManagerMcpServer() {
         notes: z.string().optional(),
         is_homework: z.boolean().optional(),
         is_exam: z.boolean().optional(),
+        is_shopping: z.boolean().optional(),
         recurrence: recurrenceEnum.optional(),
         days_of_week: daysOfWeekSchema,
         ...repeatLimitFields,
@@ -313,9 +318,11 @@ export function createLifeManagerMcpServer() {
       notes,
       is_homework,
       is_exam,
+      is_shopping,
       recurrence,
       days_of_week,
       repeat_until,
+      repeat_every,
       skip_dates,
       emoji,
       parent_id,
@@ -338,9 +345,11 @@ export function createLifeManagerMcpServer() {
         notes,
         is_homework,
         is_exam,
+        is_shopping,
         recurrence,
         days_of_week,
         repeat_until,
+        repeat_every,
         skip_dates,
         emoji,
         parentId,
@@ -400,7 +409,7 @@ export function createLifeManagerMcpServer() {
     'update_task',
     {
       description:
-        'Update a task found by title fragment (or by id). Can rename, change due date, priority, notes, homework/exam flags, status, project, recurrence, days_of_week, repeat_until (end date) or skip_dates. Setting recurrence replaces the whole repeat rule; the others change only that part.',
+        'Update a task found by title fragment (or by id). Can rename, change due date, priority, notes, homework/exam/shopping flags, status, project, recurrence, days_of_week, repeat_until (end date), repeat_every or skip_dates. An empty due_date clears it (moves shopping to the wishlist). Setting recurrence replaces the whole repeat rule; the others change only that part.',
       inputSchema: {
         title: z.string().optional().describe('title fragment to find the task'),
         id: z.string().optional().describe('task id if known'),
@@ -411,6 +420,7 @@ export function createLifeManagerMcpServer() {
         notes: z.string().optional(),
         is_homework: z.boolean().optional(),
         is_exam: z.boolean().optional(),
+        is_shopping: z.boolean().optional(),
         project: z.string().optional().describe('project name/short_code; empty string clears'),
         recurrence: recurrenceEnum.optional(),
         days_of_week: daysOfWeekSchema,
@@ -455,18 +465,22 @@ export function createLifeManagerMcpServer() {
         sets.push('is_exam = @exam')
         p.exam = examFlag(args.is_exam)
       }
+      if (args.is_shopping !== undefined) {
+        sets.push('is_shopping = @shopping')
+        p.shopping = args.is_shopping && !task.parent_id ? 1 : 0
+      }
       if (args.project !== undefined) {
         sets.push('project_id = @pid')
         p.pid = args.project === '' ? null : await resolveProjectId(args.project)
       }
-      if ([args.recurrence, args.days_of_week, args.repeat_until, args.skip_dates].some((v) => v !== undefined)) {
+      if ([args.recurrence, args.days_of_week, args.repeat_until, args.repeat_every, args.skip_dates].some((v) => v !== undefined)) {
         sets.push('recurrence = @recurrence')
         p.recurrence = encodeRecurrenceFields(
           args.recurrence ?? task.recurrence,
           args.days_of_week,
-          { until: args.repeat_until, exclude: args.skip_dates },
+          { until: args.repeat_until, exclude: args.skip_dates, interval: args.repeat_every },
         )
-        if ((args.repeat_until || args.skip_dates?.length) && !isRecurring(p.recurrence)) {
+        if ((args.repeat_until || args.repeat_every > 1 || args.skip_dates?.length) && !isRecurring(p.recurrence)) {
           return jsonResult({ ok: false, message: 'That task does not repeat. Set recurrence (e.g. daily) as well.' })
         }
         const due = p.due === undefined ? task.due_date : p.due
@@ -613,6 +627,8 @@ export function createLifeManagerMcpServer() {
 
   // Full gym surface: exercises, routines, workouts, sets, notes, goals, schedule.
   registerGymTools(server)
+  registerShoppingTools(server, { insertTaskRow, jsonResult })
+  registerReadingTools(server, { jsonResult })
 
   return server
 }

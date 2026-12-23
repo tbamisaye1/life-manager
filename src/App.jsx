@@ -12,6 +12,8 @@ import ImprovementsPage from './pages/ImprovementsPage'
 import ImprovementDetailPage from './pages/ImprovementDetailPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ProjectDetailPage from './pages/ProjectDetailPage'
+import ShoppingPage from './pages/ShoppingPage'
+import ReadingPage from './pages/ReadingPage'
 import RugbyPage from './pages/RugbyPage'
 import GymPage from './pages/GymPage'
 import GymWorkoutPage from './pages/GymWorkoutPage'
@@ -33,6 +35,8 @@ function App() {
         <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/exams" element={<ExamsPage />} />
+        <Route path="/shopping" element={<ShoppingPage />} />
+        <Route path="/reading" element={<ReadingPage />} />
         <Route path="/priorities" element={<PrioritiesPage />} />
         <Route path="/bored" element={<BoredPage />} />
         <Route path="/improvements" element={<ImprovementsPage />} />
