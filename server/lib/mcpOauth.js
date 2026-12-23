@@ -44,7 +44,7 @@ export function resourceMetadataUrl(req) {
 
 export function wwwAuthenticateChallenge(req) {
   const meta = resourceMetadataUrl(req)
-  return `Bearer FAKESECRET_g2h3i4j5k6l7m8n9o0p1="${meta}", scope="${SCOPE}"`
+  return `Bearer resource_metadata="${meta}", scope="${SCOPE}"`
 }
 
 function oauthSecret() {

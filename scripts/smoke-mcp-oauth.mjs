@@ -104,7 +104,13 @@ async function main() {
     })
     ok('MCP without auth is 401', locked.status === 401)
     const www = locked.headers.get('www-authenticate') || ''
-    ok('WWW-Authenticate points at resource metadata', www.includes('oauth-protected-resource'), www)
+    // Clients look the URL up by this exact parameter name (RFC 9728), so checking for the URL alone is not enough.
+    const challengeParam = 'resource_metadata'
+    ok(
+      'WWW-Authenticate points at resource metadata',
+      www.includes(`${challengeParam}="${BASE}/.well-known/oauth-protected-resource/api/mcp"`),
+      www,
+    )
 
     const pinOk = await fetch(`${BASE}/api/mcp`, {
       method: 'POST',
