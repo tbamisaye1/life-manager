@@ -15,6 +15,7 @@ import { buildProjectTools } from './tools-projects.js'
 import { buildListTools } from './tools-lists.js'
 import { buildInboxTools } from './tools-inbox.js'
 import { buildPinsTools } from './tools-pins.js'
+import { buildMcpBackedTools } from './tools-mcp.js'
 
 const recurrenceEnum = z.enum(['single', 'daily', 'weekly', 'monthly', 'yearly'])
 const daysOfWeekSchema = z
@@ -593,5 +594,6 @@ export function buildTools(record) {
     ...buildListTools({ record }),
     ...buildInboxTools({ record }),
     ...buildPinsTools({ record }),
+    ...buildMcpBackedTools({ record }),
   ]
 }

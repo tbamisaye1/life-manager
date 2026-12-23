@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { db } from '../db/index.js'
 import { newId, now, localDateStr } from '../lib/helpers.js'
 import { DUE_SORT_KEY_T, normalizeDueDate } from '../lib/dueDate.js'
+import { nextReading } from '../lib/reading.js'
 import { matchesFilter } from '../lib/taskFilters.js'
 import { alignDue, encodeRecurrenceFields, isRecurring } from '../lib/taskRecurrence.js'
 import { rollRecurringTask } from '../lib/taskRoll.js'
@@ -49,7 +50,7 @@ const TASK_COLS = `t.id, t.title, t.status, t.emoji, t.due_date, t.priority, t.r
   (SELECT COUNT(*)::int FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS subtask_done`
 const TASK_COLS_PLAIN = `id, title, status, emoji, due_date, priority, recurrence, project_id, notes, is_homework, is_exam, is_shopping, parent_id, sort_order, completed_at`
 
-function jsonResult(data) {
+export function jsonResult(data) {
   return {
     content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
   }
@@ -102,7 +103,7 @@ async function nextSubtaskSort(parentId) {
   return max + 1
 }
 
-async function insertTaskRow({
+export async function insertTaskRow({
   title,
   due_date,
   priority,
@@ -174,6 +175,22 @@ async function insertTaskRow({
   }
 }
 
+/** Mark done, or roll a repeating task (or shopping set) on to its next date. */
+export async function completeTask(task) {
+  const ts = now()
+  const nextDue = task.parent_id ? null : await rollRecurringTask(task)
+  if (nextDue) {
+    await db
+      .prepare(`UPDATE tasks SET status = 'todo', due_date = @due, completed_at = NULL, updated_at = @ts WHERE id = @id`)
+      .run({ id: task.id, due: nextDue, ts })
+    return { ok: true, id: task.id, title: task.title, rolled: true, due_date: nextDue }
+  }
+  await db
+    .prepare(`UPDATE tasks SET status = 'done', completed_at = @ts, updated_at = @ts WHERE id = @id`)
+    .run({ id: task.id, ts })
+  return { ok: true, id: task.id, title: task.title }
+}
+
 /** Build a fresh McpServer with Life Manager tools registered. */
 export function createLifeManagerMcpServer() {
   const server = new McpServer({
@@ -185,7 +202,7 @@ export function createLifeManagerMcpServer() {
     'get_today',
     {
       description:
-        'Snapshot of today: overdue tasks, due tonight, homework tonight/week, exams tonight/week/upcoming, due this week, and today\'s events. Prefer this for "what do I have tonight / this week / what exams are coming?".',
+        'Snapshot of today: overdue tasks, due tonight, homework tonight/week, exams tonight/week/upcoming, due this week, today\'s events, dated shopping, and the next few things to read. Prefer this for "what do I have tonight / this week / what exams are coming?".',
       inputSchema: {},
     },
     async () => {
@@ -212,6 +229,8 @@ export function createLifeManagerMcpServer() {
       const examsWeek = rows.filter((t) => matchesFilter(t, 'exam_week'))
       const examsUpcoming = rows.filter((t) => matchesFilter(t, 'exam_upcoming'))
 
+      const reading = await nextReading(3)
+
       return jsonResult({
         date: today,
         overdue,
@@ -223,6 +242,8 @@ export function createLifeManagerMcpServer() {
         exams_this_week: examsWeek,
         exams_upcoming: examsUpcoming,
         events,
+        shopping_dated: rows.filter((t) => t.due_date && matchesFilter(t, 'shopping')),
+        reading,
         counts: {
           overdue: overdue.length,
           tonight: tonight.length,
@@ -516,20 +537,7 @@ export function createLifeManagerMcpServer() {
       if (id) task = await db.prepare(`SELECT ${TASK_COLS_PLAIN} FROM tasks WHERE id = ?`).get(id)
       else if (title) task = await findTaskByTitle(title, true)
       if (!task) return jsonResult({ ok: false, message: 'Open task not found.' })
-      const ts = now()
-      const nextDue = task.parent_id ? null : await rollRecurringTask(task)
-      if (nextDue) {
-        await db
-          .prepare(
-            `UPDATE tasks SET status = 'todo', due_date = @due, completed_at = NULL, updated_at = @ts WHERE id = @id`,
-          )
-          .run({ id: task.id, due: nextDue, ts })
-        return jsonResult({ ok: true, id: task.id, title: task.title, rolled: true, due_date: nextDue })
-      }
-      await db
-        .prepare(`UPDATE tasks SET status = 'done', completed_at = @ts, updated_at = @ts WHERE id = @id`)
-        .run({ id: task.id, ts })
-      return jsonResult({ ok: true, id: task.id, title: task.title })
+      return jsonResult(await completeTask(task))
     },
   )
 
@@ -591,7 +599,7 @@ export function createLifeManagerMcpServer() {
   server.registerTool(
     'search',
     {
-      description: 'Quick text search across tasks, events, gym exercises, and routines by title/name fragment.',
+      description: 'Quick text search across tasks (including shopping), events, the reading list, gym exercises, and routines by title/name fragment.',
       inputSchema: {
         query: z.string().describe('search text'),
         limit: z.number().int().min(1).max(50).optional(),
@@ -601,7 +609,7 @@ export function createLifeManagerMcpServer() {
       const q = `%${query.trim()}%`
       const tasks = await db
         .prepare(
-          `SELECT id, title, status, due_date, is_homework FROM tasks WHERE title ILIKE ? OR notes ILIKE ? ORDER BY updated_at DESC LIMIT ?`,
+          `SELECT id, title, status, due_date, is_homework, is_shopping FROM tasks WHERE title ILIKE ? OR notes ILIKE ? ORDER BY updated_at DESC LIMIT ?`,
         )
         .all(q, q, limit)
       const events = await db
@@ -621,13 +629,19 @@ export function createLifeManagerMcpServer() {
           `SELECT id, name, weekday, emoji FROM gym_routines WHERE name ILIKE ? OR notes ILIKE ? ORDER BY name LIMIT ?`,
         )
         .all(q, q, limit)
-      return jsonResult({ query, tasks, events, exercises, routines })
+      const reading = await db
+        .prepare(
+          `SELECT id, title, url, source, minutes, topic, read_at FROM reading_items
+           WHERE title ILIKE ? OR why ILIKE ? OR topic ILIKE ? OR source ILIKE ? ORDER BY date DESC LIMIT ?`,
+        )
+        .all(q, q, q, q, limit)
+      return jsonResult({ query, tasks, events, reading, exercises, routines })
     },
   )
 
   // Full gym surface: exercises, routines, workouts, sets, notes, goals, schedule.
   registerGymTools(server)
-  registerShoppingTools(server, { insertTaskRow, jsonResult })
+  registerShoppingTools(server, { insertTaskRow, completeTask, jsonResult })
   registerReadingTools(server, { jsonResult })
 
   return server

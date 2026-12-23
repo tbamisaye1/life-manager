@@ -156,9 +156,14 @@ Shopping items are tasks with `is_shopping = 1`: a due date means "buy by", no d
 | Tool | Use |
 |------|-----|
 | `add_shopping` | Wishlist, buy-by-date, or `set` + `repeat_every_weeks` for a recurring order |
-| `list_shopping` | Dated items, sets with their items, wishlist |
+| `list_shopping` | Dated items, sets with their items, wishlist, recently bought |
+| `update_shopping` | By id or name: bought / ordered, un-buy, rename, reschedule, notes, how often a set repeats |
+| `remove_shopping` | Delete an item or a whole set |
 | `add_reading` | Daily brief saves its reading list here (links already saved are skipped) |
-| `list_reading` / `update_reading` | Find something to read (`max_minutes`), mark read, star |
+| `list_reading` | Find something to read (`max_minutes`, `section`, `query`) |
+| `update_reading` / `remove_reading` | Mark read, star, or delete, several at once |
+
+`get_today` and `search` cover shopping and reading too. The in-app assistant uses these same tools (`server/lib/assistant/tools-mcp.js`).
 
 Local smoke: `npm run smoke:shopping`
 

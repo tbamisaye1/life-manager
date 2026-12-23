@@ -92,10 +92,39 @@ try {
   assert.deepEqual((await tool('add_reading', { items: items.slice(0, 2) })).skipped, ['A', 'B'])
   const short = await tool('list_reading', { max_minutes: 10 })
   assert.deepEqual(short.items.map((i) => i.title), ['A'])
-  await tool('update_reading', { id: short.items[0].id, read: true, saved: true })
+  await tool('update_reading', { ids: [short.items[0].id], read: true, saved: true })
   today = await api('GET', '/today')
   assert.deepEqual([today.reading.unread, today.reading.next[0].title], [1, 'B'])
   assert.equal((await tool('list_reading', { status: 'saved' })).total, 1)
+
+  assert.equal((await tool('search', { query: 'example' })).query, 'example')
+  assert.equal((await tool('list_reading', { query: 'b' })).total, 1)
+  assert.equal((await tool('get_today')).reading.unread, 1)
+  assert.deepEqual((await tool('remove_reading', { ids: [today.reading.next[0].id, 'nope'] })).removed, ['B'])
+
+  // Everyday edits by name, including items inside a set.
+  const edit = (args) => tool('update_shopping', args)
+  assert.equal((await edit({ name: 'cleanser', bought: true })).result, 'ticked off')
+  assert.equal((await tool('list_shopping')).sets[0].items.find((i) => i.title === 'Cleanser').ticked, true)
+  await edit({ name: 'cleanser', bought: false })
+  assert.equal((await edit({ name: 'power bank', due_date: day(2), notes: 'Anker' })).due_date.slice(0, 10), day(2))
+  assert.equal((await edit({ name: 'power bank', due_date: '' })).due_date, null)
+  assert.equal((await edit({ name: 'walgreens', repeat_every_weeks: 3, bought: true })).due_date.slice(0, 10), day(21))
+  assert.equal((await edit({ name: 'test charger', bought: false })).ok, true) // bought earlier, put back
+  assert.equal((await edit({ name: 'cleanser', due_date: day(2) })).ok, false)
+  assert.equal((await edit({ name: 'test' })).matches.length, 3) // ambiguous: ask, never guess
+  assert.equal((await tool('remove_shopping', { name: 'test' })).ok, false)
+  assert.equal((await task(weekly.id)).title, 'Test weekly') // ordinary tasks are out of reach
+  await tool('remove_shopping', { name: 'power bank' })
+  await tool('remove_shopping', { name: 'walgreens' })
+  const left = await tool('list_shopping')
+  assert.deepEqual([left.sets.length, left.wishlist.length, left.buy_by_date.length], [0, 0, 1])
+
+  // The in-app assistant gets the same tools.
+  const { buildTools } = await import('../server/lib/assistant/tools.js')
+  const names = buildTools(() => {}).map((t) => t.name)
+  assert.equal(new Set(names).size, names.length)
+  for (const n of ['add_shopping', 'update_shopping', 'remove_shopping', 'list_reading', 'remove_reading']) assert.ok(names.includes(n), n)
 
   console.log('✓ shopping + reading smoke passed')
   process.exit(0)

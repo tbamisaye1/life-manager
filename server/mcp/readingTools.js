@@ -38,14 +38,16 @@ export function registerReadingTools(server, { jsonResult }) {
       description: 'List the reading list, starred then newest first. Use max_minutes when the user has limited time ("I have 10 minutes, what should I read?").',
       inputSchema: {
         status: z.enum(['unread', 'read', 'saved']).optional().describe('defaults to unread'),
+        query: z.string().optional().describe('words in the title, summary, topic or source'),
         max_minutes: z.number().int().positive().optional(),
         section: z.string().optional().describe('group label fragment, e.g. "law"'),
         limit: z.number().int().min(1).max(100).optional().describe('default 20'),
       },
     },
-    async ({ status = 'unread', max_minutes, section, limit = 20 }) => {
+    async ({ status = 'unread', query, max_minutes, section, limit = 20 }) => {
       const where = [{ unread: 'read_at IS NULL', read: 'read_at IS NOT NULL', saved: 'saved = 1' }[status]]
       const params = []
+      if (query?.trim()) { where.push("concat_ws(' ', title, why, topic, source, author) ILIKE ?"); params.push(`%${query.trim()}%`) }
       if (max_minutes) { where.push('minutes <= ?'); params.push(max_minutes) }
       if (section) { where.push('(section ILIKE ? OR topic ILIKE ?)'); params.push(`%${section}%`, `%${section}%`) }
       const sql = `FROM reading_items WHERE ${where.join(' AND ')}`
@@ -57,15 +59,40 @@ export function registerReadingTools(server, { jsonResult }) {
     },
   )
 
+  const ids = z.array(z.string()).min(1).max(100).describe('ids from list_reading, add_reading or search')
+
   server.registerTool(
     'update_reading',
     {
-      description: 'Mark a reading item read/unread or star/unstar it, by id (from list_reading).',
-      inputSchema: { id: z.string(), read: z.boolean().optional(), saved: z.boolean().optional() },
+      description: 'Mark reading items read or unread, or star or unstar them. Takes several ids at once.',
+      inputSchema: { ids, read: z.boolean().optional(), saved: z.boolean().optional().describe('true = star') },
     },
-    async ({ id, read, saved }) => {
-      const row = await updateReading(id, { read, saved })
-      return jsonResult(row ? { ok: true, id, title: row.title, read: !!row.read_at, saved: !!row.saved } : { ok: false, message: 'Reading item not found.' })
+    async ({ ids, read, saved }) => {
+      if (read === undefined && saved === undefined) return jsonResult({ ok: false, message: 'Pass read or saved.' })
+      const updated = []
+      const not_found = []
+      for (const id of ids) {
+        const row = await updateReading(id, { read, saved })
+        if (row) updated.push({ id, title: row.title, read: !!row.read_at, saved: !!row.saved })
+        else not_found.push(id)
+      }
+      return jsonResult({ ok: updated.length > 0, updated, not_found })
+    },
+  )
+
+  server.registerTool(
+    'remove_reading',
+    {
+      description: 'Delete items from the reading list for good. If they were read, use update_reading with read: true instead.',
+      inputSchema: { ids },
+    },
+    async ({ ids }) => {
+      const removed = []
+      for (const id of ids) {
+        const row = await db.prepare('DELETE FROM reading_items WHERE id = ? RETURNING title').get(id)
+        if (row) removed.push(row.title)
+      }
+      return jsonResult({ ok: removed.length > 0, removed })
     },
   )
 }
