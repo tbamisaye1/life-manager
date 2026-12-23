@@ -9,7 +9,7 @@ export function ReadingCard({ reading }) {
   return (
     <SectionCard title="Read next" icon={BookOpenText} count={reading.unread} to="/reading">
       <div className="divide-y divide-zinc-100">
-        {reading.next.map((i) => <ReadingRow key={i.id} item={i} onUpdate={update.mutate} compact />)}
+        {reading.next.map((i) => <ReadingRow key={i.id} item={i} onUpdate={update.mutate} />)}
       </div>
     </SectionCard>
   )

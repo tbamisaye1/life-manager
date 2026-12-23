@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, Heart, Plus, Repeat, ShoppingCart } from 'lucide-react'
-import { Button, Card, CardBody, EmptyState, ErrorState, Loading, NavPageHeader } from '../components/ui'
+import { Button, Card, EmptyState, ErrorState, Loading, NavPageHeader } from '../components/ui'
 import { SectionCard } from '../components/shared/SectionCard'
 import { AddShoppingBar } from '../components/shopping/AddShoppingBar'
 import { NewSetModal } from '../components/shopping/NewSetModal'
@@ -19,6 +19,7 @@ export default function ShoppingPage() {
   const toggle = useToggleTask()
   const [selected, setSelected] = useState(null)
   const [adding, setAdding] = useState(false)
+  const [openSet, setOpenSet] = useState(null) // one repeat order open at a time
   const { sets, dated, wishlist, bought } = useMemo(() => groupShopping(tasks), [tasks])
 
   if (isLoading) return <Loading label="Loading your shopping…" />
@@ -28,17 +29,18 @@ export default function ShoppingPage() {
   const thisWeek = WHEN.find((w) => w.key === 'week')
 
   return (
-    <div>
+    // On wide screens the page fits the window and each column scrolls by itself.
+    <div className="flex flex-col lg:h-[calc(100dvh-7.5rem)] lg:min-h-[34rem]">
       <NavPageHeader
         path="/shopping"
         subtitle="What to buy soon, what you reorder, and what you'd like one day."
         actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Repeat order</Button>}
       />
 
-      <Card className="mb-6"><CardBody className="p-4"><AddShoppingBar /></CardBody></Card>
+      <Card className="mb-6 shrink-0 p-4"><AddShoppingBar /></Card>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+        <div className="space-y-6 lg:overflow-y-auto lg:pb-1">
           <SectionCard title="Buy by a date" icon={CalendarClock} count={dated.length}>
             {dated.length ? <div className="divide-y divide-zinc-100">{dated.map((t) => row(t))}</div> : <Empty>Nothing with a deadline.</Empty>}
           </SectionCard>
@@ -62,16 +64,25 @@ export default function ShoppingPage() {
           )}
         </div>
 
-        <section className="space-y-2">
+        <section className="space-y-2 lg:overflow-y-auto lg:pb-1">
           <div className="flex items-center gap-2 px-1">
             <Repeat className="h-4 w-4 text-zinc-400" />
             <h2 className="text-sm font-semibold text-zinc-700">Repeat orders</h2>
             <span className="text-sm text-zinc-400">{sets.length}</span>
           </div>
           {sets.length ? (
-            <div className="space-y-4">
-              {sets.map((s) => <SetCard key={s.id} set={s} allTasks={tasks} onOpen={setSelected} />)}
-            </div>
+            <Card className="divide-y divide-zinc-100 overflow-hidden">
+              {sets.map((s) => (
+                <SetCard
+                  key={s.id}
+                  set={s}
+                  allTasks={tasks}
+                  open={openSet === s.id}
+                  onToggle={() => setOpenSet(openSet === s.id ? null : s.id)}
+                  onEdit={setSelected}
+                />
+              ))}
+            </Card>
           ) : (
             <EmptyState
               icon={Repeat}

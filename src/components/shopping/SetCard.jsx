@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { PackageCheck, Pencil, Plus, Repeat, Undo2 } from 'lucide-react'
-import { Button, Card, Checkbox, DeadlineBadge, IconButton } from '../ui'
+import { ChevronDown, PackageCheck, Pencil, Plus, Repeat, Undo2 } from 'lucide-react'
+import { Button, Checkbox, DeadlineBadge } from '../ui'
 import { tasks as tasksResource } from '../../hooks/resources'
 import { subtasksOf } from '../../lib/taskFilters'
 import { formatRecurrenceLabel } from '../../lib/taskRecurrence'
 import { formatDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 
-/** A saved order that repeats: tick items into the basket, then mark it ordered. */
-export function SetCard({ set, allTasks, onOpen }) {
+/** A saved order that repeats. Folds to one line; open it to tick items off and mark it ordered. */
+export function SetCard({ set, allTasks, open, onToggle, onEdit }) {
   const [draft, setDraft] = useState('')
   const [before, setBefore] = useState(null) // what to restore if "Ordered" was a mis-tap
   const create = tasksResource.useCreate()
@@ -33,19 +33,27 @@ export function SetCard({ set, allTasks, onOpen }) {
   }
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-3.5">
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-semibold text-zinc-900">{set.title}</h3>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-            <span className="inline-flex items-center gap-1"><Repeat className="h-3 w-3" /> {formatRecurrenceLabel(set.recurrence)}</span>
-            {set.due_date ? <DeadlineBadge date={set.due_date.slice(0, 10)} /> : <span>No order date yet</span>}
-          </div>
-        </div>
-        <IconButton label={`Edit ${set.title}`} onClick={() => onOpen(set)}><Pencil className="h-4 w-4" /></IconButton>
-      </div>
+    <div>
+      <h3>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-500"
+        >
+          <ChevronDown className={cn('h-4 w-4 shrink-0 text-zinc-400 transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-zinc-900">{set.title}</span>
+            <span className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500">
+              <Repeat className="h-3 w-3" /> {formatRecurrenceLabel(set.recurrence)} · {ticked.length ? `${ticked.length} of ${items.length} in basket` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
+            </span>
+          </span>
+          {set.due_date ? <DeadlineBadge date={set.due_date.slice(0, 10)} /> : <span className="shrink-0 text-xs text-zinc-500">No date yet</span>}
+        </button>
+      </h3>
 
-      <ul>
+      {open && <>
+      <ul className="max-h-72 overflow-y-auto">
         {items.map((i) => {
           const done = i.status === 'done'
           return (
@@ -76,11 +84,12 @@ export function SetCard({ set, allTasks, onOpen }) {
           </>
         ) : (
           <>
-            <span className="text-xs tabular-nums text-zinc-500">{items.length ? `${ticked.length} of ${items.length} in basket` : 'No items yet'}</span>
+            <Button size="sm" variant="ghost" onClick={() => onEdit(set)} aria-label={`Edit ${set.title}`}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
             <Button size="sm" onClick={order} disabled={!items.length || update.isPending}><PackageCheck className="h-3.5 w-3.5" /> Ordered</Button>
           </>
         )}
       </div>
-    </Card>
+      </>}
+    </div>
   )
 }
