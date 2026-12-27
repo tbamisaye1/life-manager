@@ -10,6 +10,9 @@ async function request(path, options = {}) {
     ...rest,
     signal,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+  }).catch((err) => {
+    // Browsers word a dropped connection as "Failed to fetch" or "Load failed".
+    throw err.name === 'TypeError' ? new Error("Couldn't reach Life Manager. Check your connection") : err
   })
   if (!res.ok) {
     let message = `Request failed (${res.status})`

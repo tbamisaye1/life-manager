@@ -21,7 +21,7 @@ const PLAIN_FOODS = [
   g('rice', 'White rice', 'cooked, plain', 130, 2.7, { buy_yield: 2.7, buy_state: 'dry' }),
   g('sweet-potato', 'Sweet potato', 'cooked', 90, 2, { buy_yield: 0.85, buy_state: 'raw' }),
   g('peas-corn', 'Peas + sweetcorn', 'cooked, half each', 88, 4.4, { buy_parts: [{ name: 'Frozen peas', share: 0.5 }, { name: 'Sweetcorn', share: 0.5 }] }),
-  g('carrots', 'Carrots or peppers', 'estimated side', 30, 2),
+  g('carrots', 'Carrots or peppers', 'prepared', 30, 2),
   each('cob', 'Corn on the cob', '', 'cob', 85, 3.4),
   { id: 'oil', name: 'Cooking oil', state: 'across the meal', unit: 'g', ref_qty: 1, kcal: 9, protein: 0, carbs: 0, fat: 1, fibre: 0, is_oil: 1 },
   g('peanuts', 'Unsalted peanuts', '', 600, 25),

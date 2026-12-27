@@ -13,6 +13,7 @@ import ImprovementDetailPage from './pages/ImprovementDetailPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ProjectDetailPage from './pages/ProjectDetailPage'
 import ShoppingPage from './pages/ShoppingPage'
+import MealsPage from './pages/MealsPage'
 import ReadingPage from './pages/ReadingPage'
 import RugbyPage from './pages/RugbyPage'
 import GymPage from './pages/GymPage'
@@ -36,6 +37,7 @@ function App() {
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/exams" element={<ExamsPage />} />
         <Route path="/shopping" element={<ShoppingPage />} />
+        <Route path="/meals" element={<MealsPage />} />
         <Route path="/reading" element={<ReadingPage />} />
         <Route path="/priorities" element={<PrioritiesPage />} />
         <Route path="/bored" element={<BoredPage />} />

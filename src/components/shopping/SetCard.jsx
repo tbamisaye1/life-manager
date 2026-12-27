@@ -7,13 +7,14 @@ import { formatRecurrenceLabel } from '../../lib/taskRecurrence'
 import { formatDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 
-/** A saved order that repeats. Folds to one line; open it to tick items off and mark it ordered. */
+/** A repeat order or a one-off list, like the week's groceries. Folds to one line; open it to tick items off and mark it ordered. */
 export function SetCard({ set, allTasks, open, onToggle, onEdit }) {
   const [draft, setDraft] = useState('')
   const [before, setBefore] = useState(null) // what to restore if "Ordered" was a mis-tap
   const create = tasksResource.useCreate()
   const update = tasksResource.useUpdate()
   const remove = tasksResource.useRemove()
+  const repeats = Boolean(set.recurrence) && set.recurrence !== 'single'
   const items = subtasksOf(allTasks, set.id)
   const ticked = items.filter((i) => i.status === 'done')
 
@@ -51,7 +52,7 @@ export function SetCard({ set, allTasks, open, onToggle, onEdit }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold text-zinc-900">{set.title}</span>
             <span className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500">
-              <Repeat className="h-3 w-3" /> {formatRecurrenceLabel(set.recurrence)} · {ticked.length ? `${ticked.length} of ${items.length} in basket` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
+              {repeats && <><Repeat className="h-3 w-3" /> {formatRecurrenceLabel(set.recurrence)} · </>}{ticked.length ? `${ticked.length} of ${items.length} in basket` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
             </span>
           </span>
           {set.due_date ? <DeadlineBadge date={set.due_date.slice(0, 10)} /> : <span className="shrink-0 text-xs text-zinc-500">No date yet</span>}
@@ -93,7 +94,7 @@ export function SetCard({ set, allTasks, open, onToggle, onEdit }) {
         ) : (
           <>
             <Button size="sm" variant="ghost" onClick={() => onEdit(set)} aria-label={`Edit ${set.title}`}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
-            <Button size="sm" onClick={order} disabled={!items.length || update.isPending}><PackageCheck className="h-3.5 w-3.5" /> Ordered</Button>
+            <Button size="sm" onClick={order} disabled={!items.length || update.isPending}><PackageCheck className="h-3.5 w-3.5" /> {repeats ? 'Ordered' : 'All bought'}</Button>
           </>
         )}
       </div>

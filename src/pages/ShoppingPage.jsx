@@ -10,6 +10,7 @@ import { TaskDetailModal } from '../components/tasks/TaskDetailModal'
 import { tasks as tasksResource } from '../hooks/resources'
 import { useToggleTask } from '../hooks/useTaskActions'
 import { groupShopping, WHEN } from '../lib/shopping'
+import { subtasksOf } from '../lib/taskFilters'
 
 const Empty = ({ children }) => <p className="px-4 py-6 text-center text-sm text-zinc-400">{children}</p>
 
@@ -19,13 +20,16 @@ export default function ShoppingPage() {
   const toggle = useToggleTask()
   const [selected, setSelected] = useState(null)
   const [adding, setAdding] = useState(false)
-  const [openSet, setOpenSet] = useState(null) // one repeat order open at a time
+  const [openSet, setOpenSet] = useState(null) // one list open at a time
   const { sets, dated, wishlist, bought } = useMemo(() => groupShopping(tasks), [tasks])
 
   if (isLoading) return <Loading label="Loading your shopping…" />
   if (isError) return <ErrorState message="Couldn't load your shopping" onRetry={refetch} />
 
   const row = (t, action) => <ShoppingRow key={t.id} task={t} onToggle={toggle} onOpen={setSelected} action={action} />
+  const setCard = (s) => (
+    <SetCard key={s.id} set={s} allTasks={tasks} open={openSet === s.id} onToggle={() => setOpenSet(openSet === s.id ? null : s.id)} onEdit={setSelected} />
+  )
   const thisWeek = WHEN.find((w) => w.key === 'week')
 
   return (
@@ -42,7 +46,7 @@ export default function ShoppingPage() {
       <div className="grid grid-cols-1 gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
         <div className="space-y-6 lg:overflow-y-auto lg:pb-1">
           <SectionCard title="Buy by a date" icon={CalendarClock} count={dated.length}>
-            {dated.length ? <div className="divide-y divide-zinc-100">{dated.map((t) => row(t))}</div> : <Empty>Nothing with a deadline.</Empty>}
+            {dated.length ? <div className="divide-y divide-zinc-100">{dated.map((t) => (subtasksOf(tasks, t.id).length ? setCard(t) : row(t)))}</div> : <Empty>Nothing with a deadline.</Empty>}
           </SectionCard>
 
           <SectionCard title="Wishlist" icon={Heart} count={wishlist.length}>
@@ -72,16 +76,7 @@ export default function ShoppingPage() {
           </div>
           {sets.length ? (
             <Card className="divide-y divide-zinc-100 overflow-hidden">
-              {sets.map((s) => (
-                <SetCard
-                  key={s.id}
-                  set={s}
-                  allTasks={tasks}
-                  open={openSet === s.id}
-                  onToggle={() => setOpenSet(openSet === s.id ? null : s.id)}
-                  onEdit={setSelected}
-                />
-              ))}
+              {sets.map(setCard)}
             </Card>
           ) : (
             <EmptyState

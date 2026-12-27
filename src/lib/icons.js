@@ -3,13 +3,13 @@
 import {
   Sun, CheckSquare, Calendar, ListChecks, Sparkles, TrendingUp, FolderKanban,
   Mail, StickyNote, MessageSquare, Dumbbell, Settings, Star, FileText, Rocket,
-  Bot, CalendarClock, Trophy, ShoppingCart, BookOpenText,
+  Bot, CalendarClock, Trophy, ShoppingCart, BookOpenText, Utensils,
 } from 'lucide-react'
 
 const REGISTRY = {
   Sun, CheckSquare, Calendar, ListChecks, Sparkles, TrendingUp, FolderKanban,
   Mail, StickyNote, MessageSquare, Dumbbell, Settings, Star, FileText, Rocket,
-  Bot, CalendarClock, Trophy, ShoppingCart, BookOpenText,
+  Bot, CalendarClock, Trophy, ShoppingCart, BookOpenText, Utensils,
 }
 
 export function iconByName(name) {

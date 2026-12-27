@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Search, Star, FileText } from 'lucide-react'
+import { Plus, Search, Star, FileText, Menu } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { Button, IconButton } from '../ui'
 import { cn } from '../../lib/cn'
@@ -13,7 +13,7 @@ import { PriorityPin } from './PriorityPin'
 import { useFavorites } from '../../hooks/useFavorites'
 
 // Top bar: section title + favorite star + global search + priority pin + quick-add.
-export function Topbar({ onQuickAdd }) {
+export function Topbar({ onQuickAdd, onMenu }) {
   const { pathname } = useLocation()
   const { data: labels } = useNavLabels()
   const meta = navMeta(pathname)
@@ -50,9 +50,10 @@ export function Topbar({ onQuickAdd }) {
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white/80 px-6 backdrop-blur">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white/80 px-3 backdrop-blur md:px-6">
         {/* Left: section title + favorite star */}
         <div className="flex min-w-0 items-center gap-1.5">
+          <IconButton label="Open menu" className="h-10 w-10 shrink-0 md:hidden" onClick={onMenu}><Menu className="h-5 w-5" /></IconButton>
           {meta?.icon && <meta.icon className="h-4 w-4 shrink-0 text-zinc-400" />}
           {!meta && notePage && (
             <span className="text-base leading-none">{notePage.icon || '📄'}</span>
@@ -101,7 +102,7 @@ export function Topbar({ onQuickAdd }) {
         <div className="flex shrink-0 items-center gap-2">
           <PriorityPin />
           <Button variant="primary" size="sm" onClick={onQuickAdd}>
-            <Plus className="h-4 w-4" /> New
+            <Plus className="h-4 w-4" /> <span className="max-sm:sr-only">New</span>
           </Button>
         </div>
       </header>

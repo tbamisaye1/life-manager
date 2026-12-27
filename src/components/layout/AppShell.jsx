@@ -11,7 +11,9 @@ import { api } from '../../lib/api'
 // navigation and wires the ⌘K / "n" quick-add shortcut.
 export function AppShell() {
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [menuPath, setMenuPath] = useState(null) // phone menu: open only on the page it was opened from
   const { pathname } = useLocation()
+  const menuOpen = menuPath === pathname
   const { data: labels } = useNavLabels()
 
   useEffect(() => {
@@ -47,12 +49,12 @@ export function AppShell() {
   }, [])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-zinc-50">
-      <Sidebar />
+    <div className="flex h-dvh overflow-hidden bg-zinc-50">
+      <Sidebar open={menuOpen} onClose={() => setMenuPath(null)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onQuickAdd={() => setQuickAddOpen(true)} />
+        <Topbar onMenu={() => setMenuPath(pathname)} onQuickAdd={() => setQuickAddOpen(true)} />
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-6xl px-6 py-8">
+          <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8">
             <Outlet />
           </div>
         </main>

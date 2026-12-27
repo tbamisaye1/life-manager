@@ -36,7 +36,8 @@ function useNavBadges() {
   }
 }
 
-export function Sidebar() {
+/** Fixed beside the page on wide screens; slides over it on phones. */
+export function Sidebar({ open = false, onClose }) {
   const badges = useNavBadges()
   const location = useLocation()
   const navigate = useNavigate()
@@ -84,8 +85,23 @@ export function Sidebar() {
     badge: badges[path],
   })
 
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-zinc-200 bg-zinc-100/60">
+    <>
+    {open && <div className="fixed inset-0 z-40 bg-zinc-900/30 md:hidden" onClick={onClose} />}
+    <aside
+      className={cn(
+        'flex h-full w-64 shrink-0 flex-col border-r border-zinc-200 bg-zinc-100 md:static md:visible md:translate-x-0 md:bg-zinc-100/60',
+        'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:transition-[transform,visibility]',
+        open ? 'max-md:shadow-xl' : 'max-md:invisible max-md:-translate-x-full',
+      )}
+    >
       <div className="flex items-center gap-2 px-4 py-4">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-600 text-white">
           <Command className="h-4 w-4" />
@@ -147,5 +163,6 @@ export function Sidebar() {
         </div>
       </SidebarEditProvider>
     </aside>
+    </>
   )
 }
