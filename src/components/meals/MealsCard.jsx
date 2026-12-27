@@ -17,7 +17,7 @@ export function MealsCard() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-50 text-accent-600"><Utensils className="h-5 w-5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] text-zinc-500">{next ? `Next: ${next.label.toLowerCase()}` : 'Meals'}</span>
-              <span className="block truncate text-[15px] font-semibold text-zinc-900">{next ? next.name : 'Everything is logged for today'}</span>
+              <span className="block truncate text-[15px] font-semibold text-zinc-900">{next ? next.name : day.slots.every((s) => s.status === 'empty') ? 'Nothing planned today' : 'Everything is logged for today'}</span>
               {next && <span className="block text-[13px] tabular-nums text-zinc-500">{kcalText(next.left.kcal)} · {next.left.protein == null ? 'protein unknown' : `${gramText(next.left.protein)} protein`}</span>}
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-zinc-400" />

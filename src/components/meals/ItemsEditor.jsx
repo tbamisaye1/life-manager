@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { cleanNumber, hiddenOil, itemFromFood, needsOilAnswer, separateOil, sumItems } from '../../lib/meals'
+import { cleanNumber, hiddenOil, itemFromFood, needsOilAnswer, roundHalfUp, separateOil, sumItems } from '../../lib/meals'
 import { useSaveFood } from '../../hooks/useMeals'
 import { Chip, NumberField, Problem, Totals, inputClass } from './bits'
 import { FoodPicker } from './FoodPicker'
@@ -14,7 +14,7 @@ function OilQuestion({ items, onChange }) {
     <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
       <p className="text-sm font-medium text-amber-900">How much separate oil is still on this plate?</p>
       <p className="mt-0.5 text-[13px] text-amber-800">
-        The family pot already includes about {cleanNumber(hiddenOil(items))} g of oil in this portion. This meal also counts {cleanNumber(separateOil(items))} g on its own.
+        The family pot already includes about {roundHalfUp(hiddenOil(items), 1)} g of oil in this portion. This meal also counts {cleanNumber(separateOil(items))} g on its own.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Chip onClick={() => answer(0)}>None, 0 g</Chip>
