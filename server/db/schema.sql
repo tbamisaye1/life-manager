@@ -386,3 +386,116 @@ CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_date);
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start);
 CREATE INDEX IF NOT EXISTS idx_emails_received ON emails(received_at);
+
+-- ─── Meals ───────────────────────────────────────────────────────────────────
+-- Foods hold nutrition per reference quantity. NULL nutrient = unknown, never 0.
+CREATE TABLE IF NOT EXISTS meal_foods (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  state         TEXT NOT NULL DEFAULT '',        -- cooked | dry | drained | ...
+  unit          TEXT NOT NULL DEFAULT 'g',       -- g | ml | each
+  unit_label    TEXT NOT NULL DEFAULT '',        -- egg, bagel, apple (unit = each)
+  ref_qty       DOUBLE PRECISION NOT NULL,
+  kcal          DOUBLE PRECISION,
+  protein       DOUBLE PRECISION,
+  carbs         DOUBLE PRECISION,
+  fat           DOUBLE PRECISION,
+  fibre         DOUBLE PRECISION,
+  source        TEXT NOT NULL DEFAULT 'estimate', -- estimate | label
+  original      TEXT,                            -- JSON: the starting estimate, kept for comparison
+  barcode       TEXT NOT NULL DEFAULT '',
+  notes         TEXT NOT NULL DEFAULT '',
+  measures      TEXT NOT NULL DEFAULT '[]',      -- JSON [{name, qty}], calibrated scoops/tins
+  is_oil        INTEGER NOT NULL DEFAULT 0,
+  bone_in       INTEGER NOT NULL DEFAULT 0,      -- offer the "weigh minus bones" calculator
+  oil           DOUBLE PRECISION NOT NULL DEFAULT 0, -- grams of oil inside ref_qty (family pots)
+  pot           TEXT,                            -- JSON {items, cooked_weight, portions} = family pot
+  buy_yield     DOUBLE PRECISION NOT NULL DEFAULT 1, -- eaten weight per 1 bought
+  buy_state     TEXT NOT NULL DEFAULT '',        -- raw | dry | ...
+  buy_parts     TEXT NOT NULL DEFAULT '[]',      -- JSON [{name, share}], one food bought as several
+  pack_qty      DOUBLE PRECISION,
+  on_hand       DOUBLE PRECISION,                -- NULL = not counted, 0 = out
+  on_hand_at    TEXT,
+  archived      INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meal_recipes (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  slots         TEXT NOT NULL DEFAULT '[]',      -- JSON: breakfast | lunch | dinner | snack
+  items         TEXT NOT NULL DEFAULT '[]',      -- JSON [{key, food_id, qty}] for one serving
+  shares_with   TEXT,                            -- recipe whose ingredients this one uses
+  steps         TEXT NOT NULL DEFAULT '[]',      -- JSON strings
+  variants      TEXT NOT NULL DEFAULT '[]',      -- JSON [{id, name, items?, steps?}]
+  prep_min      INTEGER,
+  cook_min      INTEGER,
+  time_note     TEXT NOT NULL DEFAULT '',
+  notes         TEXT NOT NULL DEFAULT '',
+  favourite     INTEGER NOT NULL DEFAULT 0,
+  sort_order    INTEGER NOT NULL DEFAULT 0,
+  archived      INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+-- The reusable Monday-Sunday week. weekday: 0 = Sunday, like gym_routines.
+CREATE TABLE IF NOT EXISTS meal_template (
+  weekday       INTEGER NOT NULL,
+  slot          TEXT NOT NULL,
+  recipe_id     TEXT,
+  variant_id    TEXT,
+  items         TEXT,
+  PRIMARY KEY (weekday, slot)
+);
+
+-- Only the slots that differ from the template (or have been logged) get a row.
+CREATE TABLE IF NOT EXISTS meal_plan (
+  date          TEXT NOT NULL,
+  slot          TEXT NOT NULL,
+  recipe_id     TEXT,
+  variant_id    TEXT,
+  items         TEXT,                            -- NULL = follow the saved recipe
+  frozen        INTEGER NOT NULL DEFAULT 0,      -- why items/row exist: 1 items, 2 row, created by logging
+  dropped       TEXT NOT NULL DEFAULT '[]',      -- planned item keys replaced or removed when eating
+  skipped       INTEGER NOT NULL DEFAULT 0,
+  closed        INTEGER NOT NULL DEFAULT 0,      -- nothing left to eat from this meal
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (date, slot)
+);
+
+-- What was actually eaten, with its own copy of quantities and nutrition.
+CREATE TABLE IF NOT EXISTS meal_logs (
+  id            TEXT PRIMARY KEY,
+  request_id    TEXT UNIQUE,                     -- makes a repeated save harmless
+  date          TEXT NOT NULL,
+  slot          TEXT NOT NULL,                   -- a plan slot, or 'extra'
+  name          TEXT NOT NULL,
+  recipe_id     TEXT,
+  items         TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_meal_logs_date ON meal_logs(date);
+
+CREATE TABLE IF NOT EXISTS meal_checkins (
+  date          TEXT PRIMARY KEY,
+  weight_kg     DOUBLE PRECISION,
+  waist_cm      DOUBLE PRECISION,
+  body_fat_pct  DOUBLE PRECISION,
+  recovery      INTEGER,                         -- 1-5
+  complete      INTEGER NOT NULL DEFAULT 0,      -- "I logged everything today"
+  note          TEXT NOT NULL DEFAULT '',
+  updated_at    TEXT NOT NULL
+);
+
+-- Which shopping task each grocery line became, so syncing twice adds nothing.
+CREATE TABLE IF NOT EXISTS meal_shopping (
+  list_key      TEXT NOT NULL,
+  line_key      TEXT NOT NULL,
+  task_id       TEXT NOT NULL,
+  qty           DOUBLE PRECISION NOT NULL DEFAULT 0,
+  bought        DOUBLE PRECISION NOT NULL DEFAULT 0,
+  PRIMARY KEY (list_key, line_key)
+);

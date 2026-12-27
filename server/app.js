@@ -24,6 +24,7 @@ import favorites from './routes/favorites.js'
 import integrations from './routes/integrations.js'
 import boredItems from './routes/boredItems.js'
 import reading from './routes/reading.js'
+import meals from './routes/meals.js'
 import pins from './routes/pins.js'
 import search from './routes/search.js'
 import assistant from './routes/assistant.js'
@@ -79,6 +80,7 @@ app.use('/api/favorites', favorites)
 app.use('/api/integrations', integrations)
 app.use('/api/bored-items', boredItems)
 app.use('/api/reading', reading)
+app.use('/api/meals', meals)
 app.use('/api/pins', pins)
 app.use('/api/search', search)
 app.use('/api/assistant', assistant)
