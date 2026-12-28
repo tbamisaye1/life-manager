@@ -7,11 +7,11 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del']
 
 export function PinLock({ onSuccess, busy = false }) {
   const [pin, setPin] = useState('')
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
 
-  const triggerShake = useCallback(() => {
-    setError(true)
+  const triggerShake = useCallback((message) => {
+    setError(message)
     setShake(true)
     window.setTimeout(() => setShake(false), 400)
   }, [])
@@ -20,8 +20,8 @@ export function PinLock({ onSuccess, busy = false }) {
     // Server checks APP_PIN — nothing is hardcoded in the client.
     try {
       await onSuccess(next)
-    } catch {
-      triggerShake()
+    } catch (err) {
+      triggerShake(err.message)
       window.setTimeout(() => setPin(''), 350)
     }
   }
@@ -29,13 +29,13 @@ export function PinLock({ onSuccess, busy = false }) {
   function press(key) {
     if (busy || key === '') return
     if (key === 'del') {
-      setError(false)
+      setError('')
       setPin((p) => p.slice(0, -1))
       return
     }
     if (pin.length >= PIN_LENGTH) return
     const next = pin + key
-    setError(false)
+    setError('')
     setPin(next)
     if (next.length === PIN_LENGTH) submit(next)
   }
@@ -48,7 +48,7 @@ export function PinLock({ onSuccess, busy = false }) {
         </div>
         <h1 className="text-xl font-semibold text-zinc-800">Enter passcode</h1>
         <p className="text-sm text-zinc-500">
-          {error ? 'Wrong passcode — try again' : 'Life Manager is locked'}
+          {error || 'Life Manager is locked'}
         </p>
 
         <div

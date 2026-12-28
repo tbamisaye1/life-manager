@@ -2,6 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "life-manager-eight-zeta-beta.vercel.app" }],
+      "destination": "https://life-manager-eight-zeta.vercel.app/:path*",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/.well-known/:path*", "destination": "/api/.well-known/:path*" },
     { "source": "/api/(.*)", "destination": "/api" },

@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { PinLock } from './PinLock'
 import { isDeviceAuthed, rememberDevice, forgetDevice } from '../../lib/lock'
 
+const SERVER_ERROR_MESSAGE = "Can't reach Life Manager right now. Your passcode wasn't checked."
+
 /**
  * Gates the web app only when the API has APP_PIN set (protected mode).
  * Clones with no APP_PIN run in open demo mode — no keypad.
@@ -53,8 +55,12 @@ export function PinGate({ children }) {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin }),
+      }).catch(() => {
+        throw new Error(SERVER_ERROR_MESSAGE)
       })
-      if (!res.ok) throw new Error('unlock failed')
+      // Only a 401 means the passcode was wrong. Anything else is a server fault.
+      if (res.status === 401) throw new Error('Wrong passcode. Try again.')
+      if (!res.ok) throw new Error(SERVER_ERROR_MESSAGE)
       rememberDevice()
       setStatus('unlocked')
     } finally {
