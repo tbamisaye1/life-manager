@@ -169,6 +169,19 @@ Local smoke: `npm run smoke:shopping`
 
 ---
 
+## Meal tools (Claude connector)
+
+| Area | Tools |
+|------|--------|
+| **Days** | `get_meals`, `update_meal` (one date), `copy_meal`, `set_weekly_meal` (every week) |
+| **Eaten** | `log_meal`, `update_meal_log`, `delete_meal_log` (undo) |
+| **Recipes** | `list_recipes`, `create_recipe`, `update_recipe` (archives, never deletes) |
+| **Foods** | `list_foods`, `create_food`, `update_food` |
+
+They call the same functions as the Meals page. Local smoke: `npm run smoke:meals-mcp`
+
+---
+
 ## Gym tools (Claude connector)
 
 Claude can fully manage the gym side of Life Manager:

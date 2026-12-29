@@ -19,6 +19,7 @@
     "smoke:shopping": "node scripts/smoke-shopping.mjs",
     "smoke:daily": "node scripts/smoke-daily.mjs",
     "smoke:meals": "node scripts/smoke-meals.mjs",
+    "smoke:meals-mcp": "node scripts/smoke-meals-mcp.mjs",
     "smoke:mcp-oauth": "node scripts/smoke-mcp-oauth.mjs"
   },
   "dependencies": {

@@ -21,6 +21,8 @@ import { alignDue, encodeRecurrenceFields, isRecurring } from '../lib/taskRecurr
 import { rollRecurringTask } from '../lib/taskRoll.js'
 import { cascadeDaily, dailySummary } from '../lib/daily.js'
 import { registerGymTools } from './gymTools.js'
+import { registerMealLibraryTools } from './mealLibraryTools.js'
+import { registerMealTools } from './mealTools.js'
 import { registerReadingTools } from './readingTools.js'
 import { registerShoppingTools } from './shoppingTools.js'
 
@@ -657,6 +659,8 @@ export function createLifeManagerMcpServer() {
   registerGymTools(server)
   registerShoppingTools(server, { insertTaskRow, completeTask, jsonResult })
   registerReadingTools(server, { jsonResult })
+  registerMealTools(server, { jsonResult })
+  registerMealLibraryTools(server, { jsonResult })
 
   return server
 }
