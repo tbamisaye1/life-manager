@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   is_homework   INTEGER NOT NULL DEFAULT 0,      -- 1 = school homework (Tonight / This week views)
   is_exam       INTEGER NOT NULL DEFAULT 0,      -- 1 = exam / midterm / final (Exams tab)
   is_shopping   INTEGER NOT NULL DEFAULT 0,      -- 1 = something to buy (no due date = wishlist, repeating = saved set)
+  is_daily      INTEGER NOT NULL DEFAULT 0,      -- 1 = its checklist starts again every day (see lib/daily.js)
+  daily_day     TEXT,                            -- YYYY-MM-DD the current ticks belong to (daily tasks only)
   parent_id     TEXT REFERENCES tasks(id) ON DELETE CASCADE,  -- null = top-level; set = subtask
   sort_order    INTEGER NOT NULL DEFAULT 0,      -- order among siblings (esp. subtasks)
   source        TEXT NOT NULL DEFAULT 'local',   -- local | google | notion
@@ -40,6 +42,16 @@ CREATE TABLE IF NOT EXISTS tasks (
   completed_at  TEXT,
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
+);
+
+-- What got done on each past day of a daily list. Titles are kept as they were.
+CREATE TABLE IF NOT EXISTS daily_log (
+  date          TEXT NOT NULL,                   -- YYYY-MM-DD
+  item_id       TEXT NOT NULL,                   -- tasks.id (kept after the item is deleted)
+  list_id       TEXT NOT NULL,                   -- the daily task it belonged to
+  title         TEXT NOT NULL,
+  done          INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (date, item_id)
 );
 
 -- Calendar events (local + synced from Google/Notion).

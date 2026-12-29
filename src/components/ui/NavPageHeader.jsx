@@ -9,7 +9,7 @@ export function NavPageHeader({ path, subtitle, actions, icon }) {
     <div className="mb-6 flex items-start justify-between gap-4">
       <div className="flex items-start gap-3">
         {Icon && (
-          <div className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-100 text-zinc-500">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-500">
             <Icon className="h-5 w-5" />
           </div>
         )}

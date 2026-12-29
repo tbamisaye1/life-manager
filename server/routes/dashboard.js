@@ -12,6 +12,7 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d }
 const inDays = (n) => { const d = new Date(); d.setHours(23, 59, 59, 999); d.setDate(d.getDate() + n); return d }
 
+// Daily lists have their own card, so the task lists below leave them out (is_daily = 0).
 const TASK_SELECT = `SELECT t.*, p.short_code project_code, p.color project_color,
   (SELECT COUNT(*)::int FROM tasks c WHERE c.parent_id = t.id) AS subtask_total,
   (SELECT COUNT(*)::int FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS subtask_done
@@ -33,18 +34,18 @@ router.get('/today', async (req, res) => {
   // Tonight = rolling next 24 hours (not calendar day). Broad fetch, then filter in JS.
   const horizonDate = localDateStr(new Date(Date.now() + 24 * 60 * 60 * 1000))
   const dueTonightCandidates = await db.prepare(`${TASK_SELECT}
-    WHERE t.parent_id IS NULL AND t.status != 'done' AND t.due_date IS NOT NULL
+    WHERE t.parent_id IS NULL AND t.is_daily = 0 AND t.status != 'done' AND t.due_date IS NOT NULL
       AND substr(t.due_date,1,10) >= @date AND substr(t.due_date,1,10) <= @horizon
     ORDER BY ${DUE_SORT_KEY_T}`).all({ date: todayDate, horizon: horizonDate })
   const dueToday = dueTonightCandidates.filter((t) => isDueWithinNextHours(t.due_date, 24))
 
   const overdue = await db.prepare(`${TASK_SELECT}
-    WHERE t.parent_id IS NULL AND t.status != 'done' AND t.due_date IS NOT NULL AND ${DUE_SORT_KEY_T} < @now AND substr(t.due_date,1,10) != @date ORDER BY ${DUE_SORT_KEY_T}`).all({ now: nowIso, date: todayDate })
+    WHERE t.parent_id IS NULL AND t.is_daily = 0 AND t.status != 'done' AND t.due_date IS NOT NULL AND ${DUE_SORT_KEY_T} < @now AND substr(t.due_date,1,10) != @date ORDER BY ${DUE_SORT_KEY_T}`).all({ now: nowIso, date: todayDate })
 
   // Due in the next 7 days, excluding tonight's 24h window + overdue — so near deadlines are visible.
   const dueTonightIds = new Set(dueToday.map((t) => t.id))
   const dueThisWeekRaw = await db.prepare(`${TASK_SELECT}
-    WHERE t.parent_id IS NULL AND t.status != 'done' AND t.due_date IS NOT NULL AND ${DUE_SORT_KEY_T} > @end AND ${DUE_SORT_KEY_T} <= @weekEnd
+    WHERE t.parent_id IS NULL AND t.is_daily = 0 AND t.status != 'done' AND t.due_date IS NOT NULL AND ${DUE_SORT_KEY_T} > @end AND ${DUE_SORT_KEY_T} <= @weekEnd
     ORDER BY ${DUE_SORT_KEY_T}`).all({ end: todayEnd, weekEnd })
   const dueThisWeek = dueThisWeekRaw.filter((t) => !dueTonightIds.has(t.id))
 

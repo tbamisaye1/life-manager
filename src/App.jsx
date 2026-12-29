@@ -14,6 +14,7 @@ import ProjectsPage from './pages/ProjectsPage'
 import ProjectDetailPage from './pages/ProjectDetailPage'
 import ShoppingPage from './pages/ShoppingPage'
 import MealsPage from './pages/MealsPage'
+import DailyPage from './pages/DailyPage'
 import ReadingPage from './pages/ReadingPage'
 import RugbyPage from './pages/RugbyPage'
 import GymPage from './pages/GymPage'
@@ -31,6 +32,7 @@ function App() {
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/today" replace />} />
         <Route path="/today" element={<TodayPage />} />
+        <Route path="/daily" element={<DailyPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/schedule" element={<DailySchedulePage />} />
         <Route path="/assistant" element={<AssistantPage />} />

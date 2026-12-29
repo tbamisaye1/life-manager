@@ -4,7 +4,7 @@ import { createResource } from './createResource'
 
 // Standard CRUD resources. `related` keys keep cross-surface data in sync:
 // changing a task refreshes Today; logging work refreshes projects; etc.
-export const tasks = createResource('tasks', '/tasks', ['today', 'projects'])
+export const tasks = createResource('tasks', '/tasks', ['today', 'projects', 'daily'])
 export const projects = createResource('projects', '/projects', ['today'])
 export const events = createResource('events', '/events', ['today'])
 export const improvements = createResource('improvements', '/improvements')

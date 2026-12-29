@@ -7,6 +7,7 @@ import { initDb } from './db/index.js'
 import { seedIfEmpty } from './db/seed.js'
 import { errorMiddleware } from './lib/http.js'
 import { requirePin } from './lib/pinAuth.js'
+import { dailyMiddleware } from './lib/daily.js'
 
 import auth from './routes/auth.js'
 import tasks from './routes/tasks.js'
@@ -24,6 +25,7 @@ import favorites from './routes/favorites.js'
 import integrations from './routes/integrations.js'
 import boredItems from './routes/boredItems.js'
 import reading from './routes/reading.js'
+import daily from './routes/daily.js'
 import meals from './routes/meals.js'
 import pins from './routes/pins.js'
 import search from './routes/search.js'
@@ -65,6 +67,9 @@ app.use(mcpOauth)
 app.use(requirePin)
 app.use('/api/auth', auth)
 
+// Start daily checklists afresh on a new day, before anything reads or ticks them.
+app.use(['/api/tasks', '/api/today', '/api/projects', '/api/assistant', '/api/mcp'], dailyMiddleware)
+
 app.use('/api/tasks', tasks)
 app.use('/api/projects', projects)
 app.use('/api/events', events)
@@ -81,6 +86,7 @@ app.use('/api/integrations', integrations)
 app.use('/api/bored-items', boredItems)
 app.use('/api/reading', reading)
 app.use('/api/meals', meals)
+app.use('/api/daily', daily)
 app.use('/api/pins', pins)
 app.use('/api/search', search)
 app.use('/api/assistant', assistant)

@@ -7,6 +7,7 @@ import { DUE_SORT_KEY_T, normalizeDueDate } from '../lib/dueDate.js'
 import { filterTasks } from '../lib/taskFilters.js'
 import { encodeRecurrenceFields, serializeRecurrence } from '../lib/taskRecurrence.js'
 import { rollRecurringTask } from '../lib/taskRoll.js'
+import { cascadeDaily } from '../lib/daily.js'
 
 const router = Router()
 const ALLOWED = [
@@ -21,6 +22,8 @@ const ALLOWED = [
   'is_homework',
   'is_exam',
   'is_shopping',
+  'is_daily',
+  'daily_day',
   'parent_id',
   'sort_order',
 ]
@@ -115,8 +118,8 @@ router.post('/', async (req, res) => {
 
   await db
     .prepare(
-      `INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,is_shopping,parent_id,sort_order,source,created_at,updated_at)
-    VALUES (@id,@title,@status,@emoji,@due_date,@priority,@recurrence,@project_id,@notes,@is_homework,@is_exam,@is_shopping,@parent_id,@sort_order,'local',@ts,@ts)`,
+      `INSERT INTO tasks (id,title,status,emoji,due_date,priority,recurrence,project_id,notes,is_homework,is_exam,is_shopping,is_daily,parent_id,sort_order,source,created_at,updated_at)
+    VALUES (@id,@title,@status,@emoji,@due_date,@priority,@recurrence,@project_id,@notes,@is_homework,@is_exam,@is_shopping,@is_daily,@parent_id,@sort_order,'local',@ts,@ts)`,
     )
     .run({
       id,
@@ -131,6 +134,7 @@ router.post('/', async (req, res) => {
       is_homework: isHomework,
       is_exam: isExam,
       is_shopping: isShopping,
+      is_daily: parent ? 0 : asFlag(req.body.is_daily),
       parent_id: parent?.id || null,
       sort_order: sortOrder,
       ts,
@@ -142,6 +146,7 @@ router.patch('/:id', async (req, res) => {
   const existing = await db.prepare('SELECT * FROM tasks WHERE id = ?').get(req.params.id)
   if (!existing) return res.status(404).json(httpError('Task not found', 'NOT_FOUND'))
   const patch = { ...req.body }
+  delete patch.daily_day
 
   if ('parent_id' in patch) {
     const nextParent = patch.parent_id || null
@@ -167,11 +172,19 @@ router.patch('/:id', async (req, res) => {
   if ('is_homework' in patch) patch.is_homework = asFlag(patch.is_homework)
   if ('is_exam' in patch) patch.is_exam = asFlag(patch.is_exam)
   if ('is_shopping' in patch) patch.is_shopping = asFlag(patch.is_shopping)
+  if ('is_daily' in patch) {
+    patch.is_daily = asFlag(patch.is_daily)
+    // Switched on: the first day is today, with nothing to catch up on.
+    if (patch.is_daily && Number(existing.is_daily) !== 1) patch.daily_day = null
+  }
   // Subtasks never participate in homework/exam/shopping filters.
   if (patch.parent_id || (!('parent_id' in patch) && existing.parent_id)) {
     patch.is_homework = 0
     patch.is_exam = 0
     patch.is_shopping = 0
+    patch.is_daily = 0
+    // Task forms send a plain 'single' for subtasks; that must not wipe a daily item's days.
+    if (typeof patch.recurrence === 'string') delete patch.recurrence
   }
   if ('due_date' in patch) patch.due_date = normalizeDueDate(patch.due_date)
   const hasRuleFields = ['days_of_week', 'weekdays', 'repeat_until', 'skip_dates', 'repeat_every'].some((k) => k in patch)
@@ -203,6 +216,7 @@ router.patch('/:id', async (req, res) => {
   } else if (isCompleting) {
     await db.prepare('UPDATE tasks SET completed_at = ? WHERE id = ?').run(now(), req.params.id)
   } else if (patch.status && patch.status !== 'done') {
+    if (existing.status === 'done') await cascadeDaily(existing, patch.status)
     await db.prepare('UPDATE tasks SET completed_at = NULL WHERE id = ?').run(req.params.id)
   }
 

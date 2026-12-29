@@ -6,6 +6,7 @@ import { firstFreeSlot, addMinutes, resolveProjectId, findEvents, removeEventByI
 import { expandRecurrence } from '../recurrence.js'
 import { encodeRecurrenceFields } from '../taskRecurrence.js'
 import { rollRecurringTask } from '../taskRoll.js'
+import { cascadeDaily } from '../daily.js'
 import { DUE_SORT_KEY, normalizeDueDate } from '../dueDate.js'
 import * as googleI from '../../integrations/google.js'
 import { buildGymTools } from './tools-gym.js'
@@ -280,7 +281,7 @@ export function buildTools(record) {
     const clause = words.map(() => 'title ILIKE ?').join(' AND ') || 'title ILIKE ?'
     const params = words.length ? words.map((w) => `%${w}%`) : [`%${title}%`]
     const guard = openOnly ? "status != 'done' AND " : ''
-    return db.prepare(`SELECT id, title, due_date, recurrence, is_shopping FROM tasks WHERE ${guard}${clause} ORDER BY created_at DESC LIMIT 1`).get(...params)
+    return db.prepare(`SELECT id, title, due_date, recurrence, is_shopping, is_daily, parent_id FROM tasks WHERE ${guard}${clause} ORDER BY created_at DESC LIMIT 1`).get(...params)
   }
 
   const updateTask = tool(
@@ -292,7 +293,7 @@ export function buildTools(record) {
       if (new_title) { sets.push('title = @title'); p.title = new_title }
       if (due_date !== undefined) { sets.push('due_date = @due'); p.due = normalizeDueDate(due_date) }
       if (priority) { sets.push('priority = @priority'); p.priority = priority }
-      if (status) { sets.push('status = @status'); p.status = status; if (status === 'done') sets.push('completed_at = @ts') }
+      if (status) { sets.push('status = @status'); p.status = status; if (status === 'done') sets.push('completed_at = @ts'); await cascadeDaily(task, status) }
       if (notes !== undefined) { sets.push('notes = @notes'); p.notes = notes }
       if ([recurrence, days_of_week, repeat_until, skip_dates].some((v) => v !== undefined)) {
         sets.push('recurrence = @recurrence')

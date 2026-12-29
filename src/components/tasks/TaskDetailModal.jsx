@@ -73,7 +73,8 @@ export function TaskDetailModal({ task, open, onClose }) {
 
   const isSubtask = !!task.parent_id
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
-  const showDays = draft.recurrenceFreq && draft.recurrenceFreq !== 'single'
+  const daily = !!Number(draft.is_daily)
+  const showDays = daily || (draft.recurrenceFreq && draft.recurrenceFreq !== 'single')
 
   const save = async () => {
     await update.mutateAsync({
@@ -82,11 +83,11 @@ export function TaskDetailModal({ task, open, onClose }) {
       due_date: draft.due_date || null,
       priority: draft.priority,
       recurrence: isSubtask
-        ? 'single'
+        ? task.recurrence
         : serializeRecurrence({
-            frequency: draft.recurrenceFreq,
+            frequency: daily ? 'daily' : draft.recurrenceFreq,
             weekdays: showDays ? draft.weekdays : null,
-            interval: draft.interval,
+            interval: daily ? 1 : draft.interval,
             until: draft.until,
             exclude: draft.exclude,
           }),
@@ -95,6 +96,7 @@ export function TaskDetailModal({ task, open, onClose }) {
       is_homework: isSubtask ? 0 : draft.is_homework ? 1 : 0,
       is_exam: isSubtask ? 0 : draft.is_exam ? 1 : 0,
       is_shopping: isSubtask ? 0 : draft.is_shopping ? 1 : 0,
+      is_daily: isSubtask || !daily ? 0 : 1,
     })
     onClose()
   }
@@ -139,7 +141,7 @@ export function TaskDetailModal({ task, open, onClose }) {
         </div>
 
         {!isSubtask && (
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5">
               <input
                 type="checkbox"
@@ -176,6 +178,18 @@ export function TaskDetailModal({ task, open, onClose }) {
                 <p className="text-xs text-zinc-500">Shows on the Shopping page</p>
               </div>
             </label>
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={daily}
+                onChange={(e) => set({ is_daily: e.target.checked ? 1 : 0 })}
+                className="h-4 w-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <div className="leading-tight">
+                <p className="text-sm font-medium text-zinc-800">Daily</p>
+                <p className="text-xs text-zinc-500">Starts again every day, never overdue</p>
+              </div>
+            </label>
           </div>
         )}
 
@@ -210,7 +224,7 @@ export function TaskDetailModal({ task, open, onClose }) {
                 ))}
               </Select>
             </div>
-            <div>
+            {!daily && <div>
               <Label>Repeats</Label>
               <Select
                 value={draft.recurrenceFreq || 'single'}
@@ -227,7 +241,7 @@ export function TaskDetailModal({ task, open, onClose }) {
                   </option>
                 ))}
               </Select>
-            </div>
+            </div>}
           </div>
         )}
 
@@ -244,7 +258,7 @@ export function TaskDetailModal({ task, open, onClose }) {
           </div>
         )}
 
-        {showDays && !isSubtask && draft.weekdays.length === 0 && (
+        {showDays && !daily && !isSubtask && draft.weekdays.length === 0 && (
           <div>
             <Label htmlFor="repeat-every">Repeat every</Label>
             <div className="flex items-center gap-2">
@@ -299,7 +313,7 @@ export function TaskDetailModal({ task, open, onClose }) {
           <RepeatLimits until={draft.until} exclude={draft.exclude} onChange={set} />
         )}
 
-        {!isSubtask && task.id && <SubtasksEditor parentId={task.id} allTasks={allTasks} />}
+        {!isSubtask && task.id && <SubtasksEditor parentId={task.id} allTasks={allTasks} daily={daily} />}
 
         <div>
           <div className="mb-1.5 flex items-baseline justify-between gap-2">

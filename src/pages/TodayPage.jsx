@@ -9,6 +9,7 @@ import { TaskDetailModal } from '../components/tasks/TaskDetailModal'
 import { PriorityItem } from '../components/priorities/PriorityItem'
 import { ShoppingCard } from '../components/shopping/ShoppingCard'
 import { ReadingCard } from '../components/reading/ReadingCard'
+import { DailyCard } from '../components/daily/DailyCard'
 import { MealsCard } from '../components/meals/MealsCard'
 import { useToday, useCheckPriority } from '../hooks/resources'
 import { useToggleTask } from '../hooks/useTaskActions'
@@ -38,6 +39,7 @@ export default function TodayPage() {
   return (
     <div>
       <TodayHero counts={counts} unread={reading.unread} />
+      <DailyCard />
       <MealsCard />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

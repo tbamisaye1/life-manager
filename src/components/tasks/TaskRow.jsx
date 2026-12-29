@@ -50,12 +50,17 @@ export function TaskRow({ task, allTasks = [], onToggle, onOpen }) {
               <BookOpen className="h-3 w-3" /> HW
             </span>
           )}
+          {Number(task.is_daily) === 1 && (
+            <span className="hidden shrink-0 items-center gap-1 rounded-md bg-accent-50 px-1.5 py-0.5 text-[11px] font-medium text-accent-700 sm:inline-flex">
+              <Repeat className="h-3 w-3" /> Daily
+            </span>
+          )}
           {isShopping(task) && (
             <span className="hidden shrink-0 items-center gap-1 rounded-md bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-700 sm:inline-flex">
               <ShoppingCart className="h-3 w-3" /> Buy
             </span>
           )}
-          {recurrenceLabel && (
+          {recurrenceLabel && Number(task.is_daily) !== 1 && (
             <span className="hidden shrink-0 items-center gap-1 text-xs text-zinc-400 sm:flex">
               <Repeat className="h-3 w-3" /> {recurrenceLabel}
             </span>

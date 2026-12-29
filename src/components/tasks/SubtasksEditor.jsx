@@ -10,7 +10,7 @@ import { subtasksOf } from '../../lib/taskFilters'
  * Inline editor for a parent task's checklist of subtasks.
  * Creates / toggles / renames / deletes immediately (no wait for parent Save).
  */
-export function SubtasksEditor({ parentId, allTasks = [] }) {
+export function SubtasksEditor({ parentId, allTasks = [], daily = false }) {
   const [draft, setDraft] = useState('')
   const create = tasksResource.useCreate()
   const update = tasksResource.useUpdate()
@@ -43,7 +43,7 @@ export function SubtasksEditor({ parentId, allTasks = [] }) {
         )}
       </div>
       <p className="mb-2 text-[11px] text-zinc-400">
-        Break this into smaller steps. Checking them off here does not complete the parent.
+        {daily ? 'These start again every day.' : 'Break this into smaller steps. Checking them off here does not complete the parent.'}
       </p>
 
       <ul className="mb-2 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50/80">

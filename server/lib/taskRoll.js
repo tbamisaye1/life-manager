@@ -1,4 +1,5 @@
 import { db } from '../db/index.js'
+import { cascadeDaily } from './daily.js'
 import { END_OF_DAY_TIME } from './dueDate.js'
 import { advanceDue, isRecurring, parseRecurrence } from './taskRecurrence.js'
 import { localDateStr, now } from './helpers.js'
@@ -14,9 +15,14 @@ function nextShoppingDue({ due_date: due, recurrence }) {
  * Work out where a recurring task goes when it is completed, and untick its
  * checklist so the next occurrence starts fresh.
  * @returns {Promise<string|null>} next due date, or null if it should be marked
- *   done for good (not recurring, or the series has reached its end date)
+ *   done (not recurring, a daily list ticked for today, or the series has ended)
  */
 export async function rollRecurringTask(task) {
+  if (task.parent_id) return null // a daily item's rule only says which days it applies to
+  if (Number(task.is_daily) === 1) {
+    await cascadeDaily(task, 'done')
+    return null
+  }
   if (!isRecurring(task.recurrence)) return null
   const nextDue = Number(task.is_shopping) === 1
     ? nextShoppingDue(task)
